@@ -116,14 +116,15 @@ describe("download pipeline (ADR-0004)", () => {
       const flacPath = join(dir, "Fluffy OST", "03 - 毛茸茸大决战！.flac");
       expect(results).toEqual([{ cid: "100", path: flacPath, status: "downloaded" }]);
       expect(readFileSync(flacPath, "utf8")).toBe("FAKEFLAC");
-      // temp wav removed after conversion
-      expect(existsSync(join(dir, "Fluffy OST", "03 - 毛茸茸大决战！.wav.converting"))).toBe(false);
+      // .part pair removed after successful conversion (ticket 09)
+      expect(existsSync(join(dir, "Fluffy OST", "03 - 毛茸茸大决战！.wav.part"))).toBe(false);
+      expect(existsSync(join(dir, "Fluffy OST", "03 - 毛茸茸大决战！.wav.part.json"))).toBe(false);
 
       expect(calls).toHaveLength(1);
       const { command, args } = calls[0]!;
       expect(command).toBe("/fake/ffmpeg");
       const input = args[args.indexOf("-i") + 1]!;
-      expect(input.endsWith(".wav.converting")).toBe(true);
+      expect(input.endsWith(".wav.part")).toBe(true);
       // cover attached as picture: second -i + mapping/disposition flags
       const coverInput = args[args.lastIndexOf("-i") + 1]!;
       expect(coverInput).toBe(join(dir, "Fluffy OST", "cover.jpg"));
@@ -201,8 +202,9 @@ describe("download pipeline (ADR-0004)", () => {
       expect(results[0]!.cid).toBe("100");
       expect(results[0]!.error).toContain("ffmpeg exited 1");
       expect(results[0]!.error).toContain("Conversion failed!");
-      // temp wav cleaned, no partial .flac left behind
-      expect(existsSync(join(dir, "Fluffy OST", "03 - 毛茸茸大决战！.wav.converting"))).toBe(false);
+      // completed .part kept for the next run (ticket 09), no partial .flac left behind
+      expect(existsSync(join(dir, "Fluffy OST", "03 - 毛茸茸大决战！.wav.part"))).toBe(true);
+      expect(existsSync(join(dir, "Fluffy OST", "03 - 毛茸茸大决战！.wav.part.json"))).toBe(true);
       expect(existsSync(join(dir, "Fluffy OST", "03 - 毛茸茸大决战！.flac"))).toBe(false);
       // batch continues
       expect(results[1]!.status).toBe("downloaded");

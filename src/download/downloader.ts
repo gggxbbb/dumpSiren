@@ -1,11 +1,12 @@
 import { spawn as nodeSpawn } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync, rmSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import type { LibraryRow } from "../types.js";
+import { controlPathFor, downloadToPart } from "./part.js";
 
 /** Outcome of a single Song download attempt. */
 export interface DownloadResult {
@@ -222,27 +223,25 @@ async function downloadOneFlac(
   if (!opts.force && existsSync(path)) {
     return { cid: song.cid, path, status: "skipped" };
   }
-  const tempPath = withExtension(path, ".wav.converting");
+  // Ticket 09: the in-flight wav payload is `<wav target>.part` — one resume
+  // mechanism for both formats. A complete pair (size === recorded size)
+  // skips the fetch entirely and goes straight to conversion.
+  const partPath = `${targetPath(song, opts.dir, "wav")}.part`;
   try {
-    const response = await fetchImpl(song.sourceUrl);
-    if (!response.ok) {
-      return { cid: song.cid, path, status: "failed", error: `HTTP ${response.status}` };
-    }
-    await streamToFile(response, tempPath);
+    await downloadToPart(song.sourceUrl, partPath, fetchImpl);
   } catch (err) {
-    rmSync(tempPath, { force: true });
+    // the partial .part + control file stay on disk for the next run
     return { cid: song.cid, path, status: "failed", error: err instanceof Error ? err.message : String(err) };
   }
   // Auxiliary work is best-effort: lyrics and cover never fail the song.
   const lyric = await fetchLyricText(song, opts, fetchImpl);
   const coverPath = song.albumName ? await coverFor(song, dirname(path)) : null;
   const spawnImpl = opts.spawnImpl ?? nodeSpawnImpl;
-  const args = buildFfmpegArgs(tempPath, path, song, lyric, coverPath);
+  const args = buildFfmpegArgs(partPath, path, song, lyric, coverPath);
   let conversion: SpawnResult;
   try {
     conversion = await spawnImpl(opts.ffmpeg, args);
   } catch (err) {
-    rmSync(tempPath, { force: true });
     return {
       cid: song.cid,
       path,
@@ -250,8 +249,9 @@ async function downloadOneFlac(
       error: `ffmpeg failed to start: ${err instanceof Error ? err.message : String(err)}`,
     };
   }
-  rmSync(tempPath, { force: true });
   if (conversion.code !== 0) {
+    // The completed .part + control file stay: a rerun converts without
+    // re-downloading. Only the half-written .flac output is removed.
     rmSync(path, { force: true });
     return {
       cid: song.cid,
@@ -260,6 +260,8 @@ async function downloadOneFlac(
       error: `ffmpeg exited ${conversion.code}: ${stderrTail(conversion.stderr)}`,
     };
   }
+  rmSync(partPath, { force: true });
+  rmSync(controlPathFor(partPath), { force: true });
   await writeLrcSidecar(path, lyric);
   return { cid: song.cid, path, status: "downloaded" };
 }
@@ -282,11 +284,14 @@ async function downloadOneWav(
     return { cid: song.cid, path: existsSync(path) ? path : flacPath, status: "skipped" };
   }
   try {
-    const response = await fetchImpl(song.sourceUrl);
-    if (!response.ok) {
-      return { cid: song.cid, path, status: "failed", error: `HTTP ${response.status}` };
-    }
-    await streamToFile(response, path);
+    // Ticket 09: stream into `<final>.part`; the rename is the atomic
+    // finalize, so the final filename only ever appears complete. A
+    // mid-stream failure leaves .part + control for the next run and
+    // nothing at the final path.
+    const partPath = `${path}.part`;
+    await downloadToPart(song.sourceUrl, partPath, fetchImpl);
+    renameSync(partPath, path);
+    rmSync(controlPathFor(partPath), { force: true });
   } catch (err) {
     return { cid: song.cid, path, status: "failed", error: err instanceof Error ? err.message : String(err) };
   }
