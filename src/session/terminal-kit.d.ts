@@ -13,6 +13,19 @@
  */
 export {};
 declare module "terminal-kit" {
+  namespace Terminal {
+    /**
+     * progressBar 固定坐标选项。runtime 支持 x/y(lib/progressBar.js:
+     * options.y 设置后直接就绪并画在指定行),@types/terminal-kit 缺失。
+     */
+    interface ProgressBarOptions {
+      /** 进度条起始列(配合 y 使用)。 */
+      x?: number | undefined;
+      /** 进度条所在行(设置后无需光标定位,立即就绪)。 */
+      y?: number | undefined;
+    }
+  }
+
   /** 所有 document 元素的公共构造选项(仅列本项目用到的)。 */
   interface ElementOptions {
     parent?: Element | undefined;

@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false
+  },
+  "include": [
+    "../scratch/session-smoke-06.ts",
+    "../src/session/terminal-kit.d.ts"
+  ]
+}

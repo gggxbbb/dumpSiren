@@ -76,6 +76,22 @@ export const STRINGS = {
     emptyLibrary: "库中还没有专辑,先同步一下再回来吧",
   },
 
+  /** 主屏右栏详情面板(票 04)。 */
+  detail: {
+    /** 曲目行尾的下载状态标注。 */
+    statusDownloaded: "已下载",
+    statusDownloading: "下载中",
+    statusFailed: "失败",
+    /** 封面缺失占位。 */
+    noCover: "无封面",
+    /** 专辑无曲目。 */
+    noTracks: "该专辑还没有曲目",
+    /** 下载按钮:`下载选中 N 首`。 */
+    downloadSelected: (count: number): string => `下载选中 ${count} 首`,
+    /** 面板底部快捷键提示。 */
+    hint: "↑↓ 选择 · 空格 多选 · A 全选 · N 全不选 · Enter 下载 · Esc 返回",
+  },
+
   /** 搜索视图。 */
   search: {
     /** 输入框提示。 */
@@ -85,6 +101,22 @@ export const STRINGS = {
     noResults: (query: string): string => `没有找到与「${query}」相关的歌曲`,
     /** 结果总数:`共 N 首歌曲`。 */
     resultCount: (count: number): string => `共 ${count} 首歌曲`,
+    /** 输入阶段提示行。 */
+    inputHint: "Enter 搜索 · Esc 返回 · 支持中文输入(IME 上屏/粘贴)",
+    /** 分组数:`分成 M 组`。 */
+    groupCount: (count: number): string => `分成 ${count} 组`,
+    /** 未归属专辑的散曲组头前缀。 */
+    singlePrefix: "单曲",
+    /** 命中字段标签:`(命中:歌手/专辑)`。 */
+    hitBy: (fields: string): string => `(命中:${fields})`,
+    /** 命中字段名。 */
+    fieldName: "歌名",
+    fieldArtist: "歌手",
+    fieldAlbum: "专辑",
+    /** 结果态导航提示行。 */
+    hint: "↑↓ 选择 · Enter 详情 · 空格 多选 · D 下载选中 · Esc 返回",
+    /** 已选曲目数(下载队列)。 */
+    selectedCount: (count: number): string => `已选 ${count} 首`,
   },
 
   /** 下载流程:批量目标输入、确认面板、进度面板。 */
@@ -118,6 +150,37 @@ export const STRINGS = {
     back: "返回",
     /** 下载完成回到主屏的提示。 */
     finished: "下载完成",
+    /** 无专辑歌曲在确认面板中的归组名。 */
+    singlesGroup: "单曲",
+    /** 确认面板选中计数:`已选择 N / M 首`。 */
+    selectedCount: (n: number, total: number): string => `已选择 ${n} / ${total} 首`,
+    /** 确认时一首未选。 */
+    nothingSelected: "请至少勾选一首歌曲",
+    /** 确认面板分组行:`[x] 专辑名 (3 首)`。 */
+    groupRow: (selected: boolean, name: string, count: number): string =>
+      `${selected ? "[x]" : "[ ]"} ${name} (${count} 首)`,
+    /** 目标输入阶段底部提示。 */
+    inputHint: "Enter 解析 · Esc 返回",
+    /** 确认面板底部提示。 */
+    confirmHint: "↑↓ 移动 · Space 增减 · A 全选 · N 全不选 · Enter 确认下载 · Esc 返回",
+    /** 进度面板状态行。 */
+    progressStatus: (done: number, total: number, downloading: number, failed: number): string =>
+      `完成 ${done}/${total} · 进行中 ${downloading} · 失败 ${failed}`,
+    /** 进度面板运行中底部提示。 */
+    runningHint: "[C] 取消剩余 · [Esc] 返回",
+    /** 进度面板运行结束(有失败)底部提示。 */
+    idleHint: "[R] 重试失败项 · [Esc] 返回",
+    /** 全部完成后、自动返回前的过渡提示。 */
+    finishing: "下载完成,即将返回…",
+    /** 失败归类名(进度面板失败汇总用)。 */
+    failureKinds: {
+      network: "网络",
+      ffmpeg: "ffmpeg",
+      fs: "文件",
+      other: "其他",
+    },
+    /** 失败归类汇总:`失败 N 首:网络 2 · 其他 1`。 */
+    failureSummary: (total: number, parts: string): string => `失败 ${total} 首:${parts}`,
   },
 
   /** 确认对话框。 */
