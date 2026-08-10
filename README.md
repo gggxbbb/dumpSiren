@@ -15,9 +15,9 @@
 ## 安装
 
 ```bash
-npx dumpsiren --help        # 免安装直接跑
+npx @gggxbbb/dumpsiren --help        # 免安装直接跑
 # 或
-npm install -g dumpsiren
+npm install -g @gggxbbb/dumpsiren
 ```
 
 要求 Node.js ≥ 20。FLAC 转换需要系统里有 ffmpeg（`--ffmpeg <path>` 显式指定或 PATH 自动检测）；没有也能用，自动回退到 wav + sidecar。

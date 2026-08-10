@@ -1,5 +1,5 @@
 {
-  "name": "dumpsiren",
+  "name": "@gggxbbb/dumpsiren",
   "version": "0.1.0",
   "description": "Mirror Monster Siren music metadata locally, search it, and download audio on demand",
   "keywords": [
@@ -30,8 +30,11 @@
   "engines": {
     "node": ">=20"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "prepublishOnly": "pnpm build"
