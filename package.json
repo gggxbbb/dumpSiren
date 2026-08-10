@@ -2,7 +2,23 @@
   "name": "dumpsiren",
   "version": "0.1.0",
   "description": "Mirror Monster Siren music metadata locally, search it, and download audio on demand",
+  "keywords": [
+    "monster-siren",
+    "arknights",
+    "siren",
+    "music",
+    "cli",
+    "flac",
+    "metadata"
+  ],
+  "author": "gggxbbb <gggxbbb@foxmail.com>",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gggxbbb/dumpSiren.git"
+  },
+  "homepage": "https://github.com/gggxbbb/dumpSiren#readme",
+  "bugs": "https://github.com/gggxbbb/dumpSiren/issues",
   "type": "module",
   "bin": {
     "dumpsiren": "./dist/cli.js"
