@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { serve } from "@hono/node-server";
 import { Command } from "commander";
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
@@ -12,6 +13,7 @@ import { formatSearchTable, runSearch } from "./search/search.js";
 import { resolveTargets } from "./download/resolve.js";
 import { downloadSongs } from "./download/downloader.js";
 import { dumpLibrary, type DumpFormat } from "./dump/dump.js";
+import { buildServer } from "./server/server.js";
 
 const program = new Command();
 
