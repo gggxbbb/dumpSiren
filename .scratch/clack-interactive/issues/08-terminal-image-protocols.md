@@ -23,4 +23,8 @@
 - [x] 检测矩阵全分支 + 优先级(WezTerm → kitty 而非 sixel;WT_SESSION → sixel)
 - [x] `renderCoverImage`:无渲染器 → null;fetch 失败/超尺寸 → 抛错;命中渲染器 → 返回对应序列
 - [x] `coverToSixel` 与手搓编码器彻底移除;grouped-render.ts 调用点已迁移;grep 无残留引用
-- [x] 测试:检测矩阵 env fixture;kitty/iterm2 序列结构断言;sixel 真实小图端到端(introducer..FINALIZER);renderCoverImage 四分支。只跑本测试文件 + grouped-render 测试 + typecheck
+- [ ] 测试:检测矩阵 env fixture;kitty/iterm2 序列结构断言;sixel 真实小图端到端(introducer..FINALIZER);renderCoverImage 四分支。只跑本测试文件 + grouped-render 测试 + typecheck
+
+## Comments
+
+2026-08-10 真机验证(Windows Terminal,WT_SESSION → sixel 路径):图片位置/尺寸正确、文字不被破坏,但图像内容横向涂抹失真(与 500x500 原图比对确认)。kitty/iterm2 路径本机无法验证(WT 不支持)。**结论:架构与序列结构正确,sixel 编码管线(`sixel` 包 → WT)存在保真缺陷,不再深挖——终端图片层整体将迁往 terminal-kit(见 `.scratch/terminal-kit-migration/spec.md`),由成熟库的实现替代。**
