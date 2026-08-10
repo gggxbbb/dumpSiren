@@ -1,6 +1,6 @@
 # 02 — 主屏骨架:fullscreen/布局/状态条/操作栏/退出语义
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** 主屏框架(先无网格),spec:`.scratch/interactive-session/spec.md` 的"主屏"节。
 
@@ -18,8 +18,8 @@
 
 **Blocked by:** 01 — 基础设施
 
-- [ ] 主屏布局:状态条/操作栏/中部容器,fullscreen 正确
-- [ ] 同步从操作栏触发,进度可见,可中断,完成后刷新状态条
-- [ ] Esc 逐级返回 + Ctrl-C 立即退出 + 操作栏退出确认,终端状态干净还原
-- [ ] 首次无库提示"尚未同步"
-- [ ] typecheck 绿;现有测试不受影响
+- [x] 主屏布局:状态条/操作栏/中部容器,fullscreen 正确
+- [x] 同步从操作栏触发,进度可见,可中断,完成后刷新状态条
+- [x] Esc 逐级返回 + Ctrl-C 立即退出 + 操作栏退出确认,终端状态干净还原
+- [x] 首次无库提示"尚未同步"
+- [x] typecheck 绿;现有测试不受影响

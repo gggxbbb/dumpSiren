@@ -1,6 +1,6 @@
 # 03 — 专辑网格组件:ScreenBufferHD 网格 + 封面缩略图
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** 主屏左栏专辑网格,spec:`.scratch/interactive-session/spec.md` 的"主屏"节。
 
@@ -15,8 +15,8 @@
 
 **Blocked by:** 02 — 主屏骨架
 
-- [ ] 网格渲染:封面缩略图 + 专辑名,宽高比正确,选中态高亮
-- [ ] 方向键浏览 + 分页 + 回车选中,性能可接受(几百专辑不卡)
-- [ ] 封面从 coverUrl 加载成功/失败(缺图显示占位)
-- [ ] 纯逻辑(选中/分页/布局)单测
-- [ ] typecheck 绿
+- [x] 网格渲染:封面缩略图 + 专辑名,宽高比正确,选中态高亮
+- [x] 方向键浏览 + 分页 + 回车选中,性能可接受(几百专辑不卡)
+- [x] 封面从 coverUrl 加载成功/失败(缺图显示占位)
+- [x] 纯逻辑(选中/分页/布局)单测
+- [x] typecheck 绿

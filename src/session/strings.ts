@@ -24,6 +24,37 @@ export const STRINGS = {
     lastSync: (when: string): string => `上次同步 ${when}`,
   },
 
+  /** 会话内同步状态(主屏状态条的进度/结果)。 */
+  sync: {
+    phaseSongs: "歌曲",
+    phaseAlbums: "专辑",
+    /** 进度信息到达前的起始帧。 */
+    starting: "同步中…",
+    /** 状态条进度行:`同步中 歌曲 12/34`(phase 为 phaseSongs/phaseAlbums)。 */
+    progress: (phase: string, fetched: number, total: number): string =>
+      `同步中 ${phase} ${fetched}/${total}`,
+    done: "同步完成",
+    failed: "同步失败",
+    failedDetail: (reason: string): string => `同步失败:${reason}`,
+    /** Esc 关闭进度显示后、后台仍在收尾。 */
+    background: "后台同步中",
+    /** 首次无库时的同步入口提示。 */
+    shortcut: "按 S 同步",
+    /** 同步中的快捷键提示行。 */
+    hint: "同步中:Esc 取消进度 · Ctrl-C 退出",
+  },
+
+  /** 主屏中部容器与未落位子视图的占位文案。 */
+  main: {
+    gridTitle: "专辑网格",
+    detailTitle: "详情面板",
+    gridPlaceholder: "网格组件将在后续版本提供",
+    detailPlaceholder: "选中专辑显示曲目与下载",
+    /** 未落位子视图(05/06/07)的提示屏。 */
+    notImplemented: (title: string): string => `「${title}」视图将在后续版本提供`,
+    backHint: "按 Esc 返回主屏",
+  },
+
   /** 主屏底部操作栏。 */
   actionBar: {
     sync: "同步",
@@ -33,6 +64,16 @@ export const STRINGS = {
     quit: "退出",
     /** 操作栏下方快捷键提示行。 */
     hint: "↑↓ 选择 · Enter 确认 · Esc 返回 · Ctrl-C 退出",
+  },
+
+  /** 主屏左栏专辑网格。 */
+  grid: {
+    /** 网格底部提示行。 */
+    hint: "←→↑↓ 移动 · PgUp/PgDn 翻页 · Enter 选中 · Esc 返回",
+    /** 翻页指示:`第 2 / 5 页`。 */
+    pageIndicator: (page: number, total: number): string => `第 ${page} / ${total} 页`,
+    /** 空库提示(首次进入未同步)。 */
+    emptyLibrary: "库中还没有专辑,先同步一下再回来吧",
   },
 
   /** 搜索视图。 */
