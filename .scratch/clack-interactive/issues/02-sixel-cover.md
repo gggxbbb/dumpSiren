@@ -2,6 +2,8 @@
 
 **Status:** done
 
+> **Superseded by 08**(2026-08-10):手搓 sixel 编码器在 Windows Terminal 实测渲染为噪点;用户裁定改为「能力检测 + 多协议(Kitty→iTerm2→sixel fallback)」架构,见 ADR-0006。本票的 `coverToSixel` 与自研编码器已被 08 移除。
+
 **What to build:** 新建 `src/terminal-image.ts`,导出冻结契约(见 spec):
 
 ```ts

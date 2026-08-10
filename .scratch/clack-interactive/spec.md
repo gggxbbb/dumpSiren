@@ -9,7 +9,7 @@ CLI 的终端交互目前是三处裸实现:download 的 `readline` y/N 确认�
 ## 核心原则(用户定稿,不可违背)
 
 1. **分流**:CLI 参数足够 → 现版行为一致 + 美化输出;参数缺省且 TTY → 交互模式补齐。**非 TTY / `--json` / 管道 = 现版代码路径原样,零 clack,绝不 prompt。**
-2. **永远相信用户的终端足够现代**:不建终端能力探测矩阵,不写降级链。封面直接输出 sixel;终端不支持是终端的问题。
+2. **终端图片 = 能力检测 + 多协议适配**(2026-08-10 用户修订,废止原"sixel-only 无探测"原则,ADR-0006):渲染优先级 Kitty Graphics Protocol → iTerm2 OSC 1337 → sixel(仅检测到明确支持时启用)。禁用字符画/半字符/ANSI 色块模拟图片。检测基于环境变量(TERM / TERM_PROGRAM / COLORTERM / WT_SESSION / KITTY_WINDOW_ID)。
 3. **脚本契约不受任何影响**:`-y` / `--json` / 重定向输出的行为字节级不变(除美化外)。
 
 ## Solution
@@ -57,11 +57,19 @@ export type SongEvent =
   | { type: "phase"; song: LibraryRow; phase: "download" | "convert" | "done" | "failed"; error?: string };
 // DownloadOptions.onSongEvent?: (event: SongEvent) => void
 
-// src/terminal-image.ts — 返回可直接打印的 sixel 序列字符串;fetch/解码失败抛错(调用方 catch 后跳过图片)
-export async function coverToSixel(
+// src/terminal-image.ts — 统一渲染器接口;detection 返回 null = 终端不支持任何协议(调用方跳过图片)
+export interface ImageRenderer {
+  readonly kind: "kitty" | "iterm2" | "sixel";
+  supported(): boolean;
+  render(image: Buffer, opts?: { maxWidthPx?: number }): Promise<string>;
+  clear(id?: string): string;  // kitty 支持删除;iterm2/sixel 返回 ""
+}
+export function detectRenderer(env?: NodeJS.ProcessEnv): ImageRenderer | null
+// 便捷入口:fetch + sharp 解码/缩放 + detect + render;终端不支持 → null;fetch/解码失败 → 抛错(调用方 catch)
+export async function renderCoverImage(
   coverUrl: string,
-  opts?: { maxWidthPx?: number; fetchImpl?: typeof fetch },
-): Promise<string>  // maxWidthPx 默认 256,等比缩放
+  opts?: { maxWidthPx?: number; fetchImpl?: typeof fetch; env?: NodeJS.ProcessEnv },
+): Promise<string | null>  // maxWidthPx 默认 256
 
 // src/interactive.ts
 export function isInteractive(): boolean  // stdout.isTTY && stdin.isTTY
@@ -83,15 +91,16 @@ export function groupByAlbum(
 ## Implementation Decisions
 
 - 新文件:`src/interactive.ts`(全部 clack 流程与原语)、`src/terminal-image.ts`(sixel 编码)。`cli.ts` 保持瘦:action 内按 `isInteractive()` + 参数充分度分流。
-- 新依赖:`@clack/prompts`(运行时)、`jpeg-js`、`pngjs`(纯 JS 解码,sixel 编码用)。无原生依赖。
-- sixel 编码器自研(~150 行):magic bytes 判 JPEG/PNG → 解码 RGBA → 最近邻缩放到 ≤256px 宽 → 量化到 256 色调色板(216 色立方 + 40 灰阶)→ 输出 `ESC P q … ESC \`,RLE 压缩。
+- 新依赖:`@clack/prompts`(运行时)、`sharp`(图片解码/缩放/转码,prebuilt 原生)、`sixel`(sixel 编码,fallback 路径专用)。解码统一走 sharp(JPEG/PNG/WebP 通吃),不再有 jpeg-js/pngjs。
+- 渲染器实现(ADR-0006):kitty = APC `ESC_Ga=T,f=100,…` base64 分块(4096)输出 PNG;iTerm2 = `ESC]1337;File=inline=1…:<base64> BEL`;sixel = sharp 出 RGBA → `sixel` 包 `image2sixel` 编码。**sixel 只在检测命中时启用,且一律经 `sixel` 包,不再维护手搓编码器。**
+- 检测(env 注入可测):kitty ← TERM 含 "kitty" / KITTY_WINDOW_ID / TERM_PROGRAM ∈ {WezTerm, ghostty, kitty};iterm2 ← TERM_PROGRAM = iTerm.app;sixel ← WT_SESSION / TERM 含 "sixel" / TERM ∈ {foot, mlterm} / TERM_PROGRAM = mintty;都不命中 → null(无图,静默跳过)。
 - 封面字节 fetch 用全局 fetch(可注入),尺寸上限防御(>20MB 拒绝)。
 - `formatSearchTable` 现版表格在非 TTY 继续用;TTY 分组展示是新渲染函数。
 - 所有面向用户的新字符串用英文(与现有 CLI 一致)。
 
 ## Testing Decisions
 
-- **sixel 编码器**:已知小 RGBA fixture(如 2x2 纯红)→ 断言输出结构(起止序列、调色板定义、RLE 数据);JPEG/PNG magic 判定。
+- **渲染器协议**:kitty 序列结构(APC 分块、m 续传标志、ESC \ 收尾、f=100 PNG);iTerm2 序列结构(OSC 1337 头 + base64 + BEL);sixel 路径经真实小图断言 introducer/FINALIZER;检测矩阵用 env fixture 全覆盖(kitty/iterm2/sixel/null 各分支 + 优先级:WezTerm 命中 kitty 而非 sixel)。
 - **进度钩子**:downloader 测试用假 fetch 断言 `onBytes` 累计值与 total;`onSongEvent` 的 phase 序列(download→done,失败路径 failed+error)。
 - **groupByAlbum**:纯函数,种子行断言分组/排序/单曲组。
 - **ffmpegGate/isInteractive 分流**:注入式测试(参数化 isTTY/答案),不碰真 TTY。
@@ -100,7 +109,7 @@ export function groupByAlbum(
 
 ## Out of Scope
 
-- iTerm2 / kitty 图形协议、旧终端降级(原则 2)。
+- 协议主动探测(发送 query 序列读响应)——v1 只做环境变量检测。
 - web 控制台前端改动(serve 仅加 URL note)。
 - `ffmpeg -progress` 解析(封装阶段是不确定态)。
 - 搜索结果的 relevance 排序改动(沿用现版 rank)。
