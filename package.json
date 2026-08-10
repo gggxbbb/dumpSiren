@@ -1,0 +1,36 @@
+{
+  "name": "dumpsiren",
+  "version": "0.1.0",
+  "description": "Mirror Monster Siren music metadata locally, search it, and download audio on demand",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "dumpsiren": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "public"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepublishOnly": "pnpm build"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.14.0",
+    "better-sqlite3": "^13.0.3",
+    "commander": "^13.1.0",
+    "hono": "^4.7.0",
+    "ky": "^1.8.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^22.13.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

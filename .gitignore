@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.tsbuildinfo
+siren-library/
+*.db
+*.db-journal
+.DS_Store

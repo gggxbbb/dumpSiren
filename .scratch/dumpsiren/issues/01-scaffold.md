@@ -4,10 +4,10 @@
 
 **Blocked by:** None — can start immediately.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `pnpm install && pnpm build && pnpm test` all pass on a fresh checkout
-- [ ] Running the bin prints help listing sync / search / download / dump / serve
-- [ ] TypeScript strict mode is on; ESM NodeNext output; Node ≥ 20 engines field
-- [ ] package.json declares `bin`, `files`, and a `prepublishOnly` build for npx use
-- [ ] No runtime dependencies beyond the five agreed ones
+- [x] `pnpm install && pnpm build && pnpm test` all pass on a fresh checkout
+- [x] Running the bin prints help listing sync / search / download / dump / serve
+- [x] TypeScript strict mode is on; ESM NodeNext output; Node ≥ 20 engines field
+- [x] package.json declares `bin`, `files`, and a `prepublishOnly` build for npx use
+- [x] No runtime dependencies beyond the five agreed ones
