@@ -6,7 +6,7 @@ import type {
   SirenApi,
   SongDetail,
   SongSummary,
-} from "./types.js";
+} from "../types.js";
 
 const BASE_URL = "https://monster-siren.hypergryph.com/api";
 const USER_AGENT = "dumpsiren/0.1.0 (Monster Siren metadata mirror)";

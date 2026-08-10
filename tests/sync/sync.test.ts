@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { openStore } from "../src/db.js";
-import { runSync } from "../src/sync.js";
+import { openStore } from "../../src/store/db.js";
+import { runSync } from "../../src/sync/sync.js";
 import type {
   AlbumDetail,
   AlbumSummary,
@@ -12,7 +12,7 @@ import type {
   SongSummary,
   Store,
   SyncProgress,
-} from "../src/types.js";
+} from "../../src/types.js";
 
 interface Dataset {
   songs: SongDetail[];

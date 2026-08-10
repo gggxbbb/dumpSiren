@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { openStore } from "../src/db.js";
-import type { AlbumDetail, Snapshot, SongDetail, Store } from "../src/types.js";
+import { openStore } from "../../src/store/db.js";
+import type { AlbumDetail, Snapshot, SongDetail, Store } from "../../src/types.js";
 
 const song1: SongDetail = {
   cid: "100",

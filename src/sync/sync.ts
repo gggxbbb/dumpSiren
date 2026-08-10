@@ -1,4 +1,4 @@
-import type { SirenApi, Store, SyncProgress } from "./types.js";
+import type { SirenApi, Store, SyncProgress } from "../types.js";
 
 const CONCURRENCY_LIMIT = 8;
 

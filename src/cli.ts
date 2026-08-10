@@ -1,9 +1,17 @@
 #!/usr/bin/env node
 import { Command } from "commander";
-import { createSirenApi } from "./api.js";
-import { openStore } from "./db.js";
-import { defaultDbPath } from "./paths.js";
-import { runSync } from "./sync.js";
+import { existsSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import * as readline from "node:readline/promises";
+import { createSirenApi } from "./siren/api.js";
+import { openStore } from "./store/db.js";
+import type { Store } from "./types.js";
+import { defaultDbPath } from "./store/paths.js";
+import { runSync } from "./sync/sync.js";
+import { formatSearchTable, runSearch } from "./search/search.js";
+import { resolveTargets } from "./download/resolve.js";
+import { downloadSongs } from "./download/downloader.js";
+import { dumpLibrary, type DumpFormat } from "./dump/dump.js";
 
 const program = new Command();
 
@@ -18,6 +26,18 @@ program
 const notImplemented = (name: string) => () => {
   console.error(`${name} is not implemented yet`);
   process.exitCode = 1;
+};
+
+/** Open the mirror if it exists; otherwise tell the user to sync first. */
+const openExistingStore = (): Store | null => {
+  const { db } = program.opts<{ db?: string }>();
+  const dbPath = db ?? defaultDbPath();
+  if (!existsSync(dbPath)) {
+    console.error(`no local mirror at ${dbPath} — run \`dumpsiren sync\` first`);
+    process.exitCode = 1;
+    return null;
+  }
+  return openStore(dbPath);
 };
 
 program
@@ -54,7 +74,18 @@ program
   .argument("<query>", "search text")
   .option("--json", "emit machine-readable JSON")
   .option("--limit <n>", "cap the number of results", "20")
-  .action(notImplemented("search"));
+  .action((query: string, opts: { json?: boolean; limit: string }) => {
+    const store = openExistingStore();
+    if (!store) return;
+    try {
+      const limit = Number.parseInt(opts.limit, 10);
+      const hits = runSearch(store, query, { limit: Number.isNaN(limit) ? 20 : limit });
+      if (opts.json) console.log(JSON.stringify(hits, null, 2));
+      else console.log(formatSearchTable(hits));
+    } finally {
+      store.close();
+    }
+  });
 
 program
   .command("download")
@@ -66,7 +97,51 @@ program
   .option("--no-lyric", "skip .lrc sidecars")
   .option("--song", "match Targets against Songs only")
   .option("--album", "match Targets against Albums only")
-  .action(notImplemented("download"));
+  .action(
+    async (
+      targets: string[],
+      opts: { yes?: boolean; dir: string; force?: boolean; lyric?: boolean; song?: boolean; album?: boolean },
+    ) => {
+      const store = openExistingStore();
+      if (!store) return;
+      try {
+        const scope = opts.song ? "songs" : opts.album ? "albums" : "both";
+        const plan = resolveTargets(store, targets, { scope });
+        for (const error of plan.errors) console.error(error.message);
+        if (plan.songs.length === 0) {
+          console.error("nothing to download");
+          process.exitCode = 1;
+          return;
+        }
+        console.log(`download plan (${plan.songs.length} Songs):`);
+        for (const song of plan.songs)
+          console.log(`  ${song.cid}  ${song.name} — ${song.artists.join(", ")}${song.albumName ? ` (${song.albumName})` : ""}`);
+        if (!opts.yes) {
+          const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+          const answer = await rl.question("Continue? [y/N] ");
+          rl.close();
+          if (answer.trim().toLowerCase() !== "y") {
+            console.log("aborted");
+            return;
+          }
+        }
+        const results = await downloadSongs(plan.songs, {
+          dir: opts.dir,
+          force: opts.force ?? false,
+          lyric: opts.lyric ?? true,
+        });
+        for (const r of results) {
+          if (r.status === "downloaded") console.log(`downloaded  ${r.path}`);
+          else if (r.status === "skipped") console.log(`skipped     ${r.path} (already exists)`);
+          else console.error(`failed      ${r.cid}: ${r.error ?? "unknown error"}`);
+        }
+        const failed = results.filter((r) => r.status === "failed").length;
+        if (failed > 0) process.exitCode = 1;
+      } finally {
+        store.close();
+      }
+    },
+  );
 
 program
   .command("dump")
@@ -74,7 +149,25 @@ program
   .requiredOption("--format <fmt>", "json | csv | xml")
   .option("--out <file>", "write to a file instead of stdout")
   .option("--album <cid>", "restrict to one Album")
-  .action(notImplemented("dump"));
+  .action(async (opts: { format: string; out?: string; album?: string }) => {
+    if (!["json", "csv", "xml"].includes(opts.format)) {
+      console.error(`unknown format "${opts.format}" — expected json | csv | xml`);
+      process.exitCode = 1;
+      return;
+    }
+    const store = openExistingStore();
+    if (!store) return;
+    try {
+      const output = dumpLibrary(store, {
+        format: opts.format as DumpFormat,
+        ...(opts.album !== undefined ? { albumCid: opts.album } : {}),
+      });
+      if (opts.out) await writeFile(opts.out, output, "utf8");
+      else process.stdout.write(output.endsWith("\n") ? output : `${output}\n`);
+    } finally {
+      store.close();
+    }
+  });
 
 program
   .command("serve")

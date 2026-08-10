@@ -6,7 +6,7 @@ import type {
   Snapshot,
   Store,
   StoredAlbum,
-} from "./types.js";
+} from "../types.js";
 
 /**
  * Local mirror schema (ADR-0001). `songs_fts` uses the trigram tokenizer so
