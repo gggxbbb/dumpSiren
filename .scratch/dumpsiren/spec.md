@@ -38,7 +38,7 @@ Status: ready-for-agent
 18. As a user, I want filesystem-illegal characters in names replaced, so that downloads never crash on Windows.
 19. As a user, I want existing files skipped unless I pass `--force`, so that re-running a download is cheap and safe.
 20. As a user, I want lyric files saved as `.lrc` sidecars when SIREN has them, so that my player can show lyrics.
-21. As a user, I want audio stored in the original format without transcoding, so that downloads are bit-identical and the tool needs no ffmpeg.
+21. As a user, I want downloads converted to FLAC with full metadata when ffmpeg is available, so that my library is compact and properly tagged; and I want the original wav plus sidecar metadata when it isn't, so that downloads always work without ffmpeg.
 22. As a user, I want to dump the whole library as JSON, so that scripts can consume the catalog.
 23. As a user, I want to dump as CSV, so that I can open the catalog in a spreadsheet.
 24. As a user, I want to dump as XML, so that XML-based tooling can consume the catalog.
@@ -55,13 +55,14 @@ Status: ready-for-agent
 ## Implementation Decisions
 
 - **Single TypeScript package**, strict mode, compiled with `tsc` to ESM/NodeNext, targeting Node ≥ 20. Package manager pnpm. Published to npm with a `bin` entry so `npx dumpsiren` works.
-- **Runtime dependencies are exactly five**: commander (CLI parsing), better-sqlite3 (storage), ky (HTTP client — retry with backoff, 10s timeout), hono + @hono/node-server (web console). No axios, no express, no ffmpeg, no frontend framework.
+- **Runtime dependencies are exactly five**: commander (CLI parsing), better-sqlite3 (storage), ky (HTTP client — retry with backoff, 10s timeout), hono + @hono/node-server (web console). No axios, no express, no bundled ffmpeg (always user-supplied, ADR-0004), no frontend framework.
 - **SIREN API client** is an SDK-style module with four operations: list all Songs, get one Song's detail, list all Albums, get one Album's detail. Each operation is independently mockable. Note the upstream quirk: Album payloads spell the field `artistes` while Song payloads use `artists`.
 - **Sync is always a full refresh** (ADR-0002): fetch the Song list and Album list, then every Song detail and every Album detail through a concurrency pool limited to 8. Never incremental — SIREN CDN URLs carry date paths and rotate, so stored `sourceUrl`s would silently rot. Progress is reported through a callback the web console forwards over SSE.
 - **Local store is SQLite** (ADR-0001), one file at a user-level default path overridable with `--db`. Schema: a Songs table, an Albums table, and an FTS5 virtual table over Song name, artists, and Album name using the **trigram tokenizer** (the default unicode61 tokenizer cannot match inside Chinese names).
 - **Search** queries the FTS index and returns ranked rows: CID, name, artists, Album name. `--json` for machine consumption, `--limit` to cap results.
 - **Download Target resolution** (apt semantics): each Target is tried in order — exact CID (Song, then Album), glob if it contains `*`/`?`, otherwise fuzzy substring — always against both Song names and Album names. Album hits expand to their track lists. All hits merge into one plan deduplicated by CID. The plan prints and requires confirmation unless `-y`. Zero-match Targets produce an apt-style "unable to locate" error but do not abort the plan. `--song` / `--album` constrain the search space when names collide.
-- **Download file layout**: `<dir>/<Album name>/<NN> - <Song name>.<ext>`, where NN is the track number from the Album's ordered track list; Songs without an Album go to `_singles/` with no number. Filesystem-illegal characters `\/:*?"<>|` become `_`. Existing files are skipped (reported) unless `--force`. When `lyricUrl` is present, a same-named `.lrc` sidecar downloads too, disabled by `--no-lyric`. Audio is stored bit-identical — no transcoding. Default dir `./siren-library`, overridable with `--dir`.
+- **Download file layout**: `<dir>/<Album name>/<NN> - <Song name>.<ext>`, where NN is the track number from the Album's ordered track list; Songs without an Album go to `_singles/` with no number. Filesystem-illegal characters `\/:*?"<>|` become `_`. Existing files are skipped (reported) unless `--force`. When `lyricUrl` is present, a same-named `.lrc` sidecar downloads too, disabled by `--no-lyric`. Default dir `./siren-library`, overridable with `--dir`.
+- **Audio packaging is FLAC-preferred** (ADR-0004): with ffmpeg available (`--ffmpeg <path>` beats PATH lookup) the wav is converted to FLAC with ffmpeg-written metadata (Vorbis comments: title/artists/Album/track/lyrics) and the Album cover attached; without ffmpeg the wav is stored bit-identical alongside sidecar metadata (per-Song JSON, `.lrc`, Album `cover.<ext>`). `.flac` and `.wav` are interchangeable targets for the same Song. All auxiliary fetches are best-effort and never fail the download.
 - **Dump** emits a flat library view — one row per Song with Album expanded (`albumCid`, `albumName`), `trackNumber`, `sourceUrl`, `lyricUrl`, `hasMv`. JSON is an array of these objects; CSV flattens (artists joined with `;`); XML nests under `<songs><song>`. Default stdout, `--out` for a file, `--album <cid>` to filter.
 - **Web console** (`dumpsiren serve`, default `127.0.0.1:7878`): REST JSON API (search / sync / download / status / dump) + static hosting. Sync progress streams over SSE. The `siren-library` directory is statically served with HTTP Range support so browser audio seeking works. The frontend is a **no-build vanilla SPA** (ADR-0003) — hand-written HTML/JS/CSS shipped as static files; the package keeps a single `tsc` build pipeline.
 - **Web downloads go to the same server-side library directory** with the same layout rules as the CLI; per-Song downloaded state is derived from file existence.
@@ -85,7 +86,7 @@ Not tested: the commander CLI wiring (plumbing, no behavior) and the thin ky cli
 
 - Streaming proxy (playing audio straight from `sourceUrl` without downloading) — deliberately cut; the console plays only the local library.
 - Authentication / multi-user — the console binds localhost; `--host` exposure is at the user's own risk.
-- Audio transcoding **by default** — files are stored as served. (An opt-in `--format flac` conversion via user-supplied ffmpeg was later accepted; see ADR-0004.)
+- Bundling an ffmpeg binary — ffmpeg is always user-supplied via `--ffmpeg` or PATH; when absent, downloads fall back to wav + sidecars (ADR-0004).
 - Incremental sync — explicitly rejected (ADR-0002).
 - Mobile-tuned UI polish — the console needs to be usable, not beautiful.
 - i18n of the CLI itself.

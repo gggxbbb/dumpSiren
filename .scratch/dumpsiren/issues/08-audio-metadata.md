@@ -1,22 +1,22 @@
-# 08 — 音频元数据与专辑封面
+# 08 — 音频封装与元数据（FLAC 优先）
 
-**What to build:** Downloaded wav files carry embedded metadata and the Album directory carries its cover. After a Song's audio lands, the downloader appends an ID3v2.3 tag in an `id3 ` RIFF chunk at end of file (the foobar2000/JRiver convention for wav tagging, readable by VLC): title (TIT2), artists (TPE1), Album name (TALB), track number (TRCK), Album cover image (APIC, JPEG/PNG per source), and lyrics (USLT, the .lrc text when SIREN has them). The Album's cover file is also saved once per Album directory as `cover.<ext>`. All metadata work is best-effort: a failed cover fetch, lyric fetch, or tag write never fails the download itself. Fact established by inspection: SIREN wavs ship with zero metadata (only JUNK/fmt/data chunks). `--no-tags` disables embedding; cover file follows the same flag.
+**What to build:** The download pipeline becomes FLAC-preferred (ADR-0004). When ffmpeg is resolvable — an explicit `--ffmpeg <path>` winning over PATH lookup — each Song's downloaded wav is converted through ffmpeg to FLAC at the same layout path with a `.flac` extension, with metadata written natively by ffmpeg: Vorbis comments for title, artists, Album name, track number, and lyrics (when SIREN has them), plus the Album cover attached as a picture. The Album directory also keeps `cover.<ext>` (fetched once, skipped when present), and the `.lrc` sidecar continues to be written on both paths.
+
+When ffmpeg is not available the command falls back without failing: the wav is stored **bit-identical and untouched**, and metadata lives in sidecars — a per-Song `<basename>.json` (cid, name, artists, albumCid, albumName, trackNumber), the `.lrc` lyric sidecar, and the Album `cover.<ext>`. No hand-rolled in-wav tag writer exists on either path (ADR-0004).
+
+All auxiliary work (cover fetch, lyric fetch, metadata sidecar write) is best-effort on both paths: a failure there never fails the download itself. Skip-existing checks the effective target for the resolved mode; `targetPath` gains a format parameter, and `.flac`/`.wav` are interchangeable targets for the same Song. `--no-lyric` still suppresses lyric sidecars; lyric absence drops the lyrics Vorbis comment on the FLAC path.
 
 **Blocked by:** 04 — download 命令 (sequenced after 06 to avoid concurrent edits to the downloader module)
 
 **Status:** ready-for-agent
 
-**FLAC extension (ADR-0004):** `downloadSongs` gains `format?: "wav" | "flac"` (default wav) and `ffmpegPath?: string`. In flac mode each Song's wav is downloaded to a temp file and converted through ffmpeg — resolved from `ffmpegPath` first, then PATH (`where`/`which`), failing the whole command with a clear error when neither yields a binary. ffmpeg writes the metadata natively (Vorbis comments: title/artist/album/track/lyrics) and the Album cover as an attached picture; the output lands at the same layout path with a `.flac` extension. `targetPath` gains a matching optional format parameter so skip-existing works for both formats. The wav path uses the hand-rolled ID3 writer instead — ffmpeg metadata flags are never duplicated into a second writer.
-
-- [ ] A downloaded wav parses as valid RIFF with an appended `id3 ` chunk; RIFF size field is updated; audio bytes are untouched
-- [ ] Tag frames contain the Song's title, artists, Album name, and track number
-- [ ] APIC holds the Album cover bytes; USLT holds the lyric text when a lyric was fetched
-- [ ] The Album directory contains `cover.<ext>` (downloaded once, skipped when present)
-- [ ] Songs without an Album get tags minus album/cover frames; songs without lyrics get no USLT
-- [ ] Any metadata failure (cover 404, lyric 404, malformed bytes) leaves the download status `downloaded`
-- [ ] `--no-tags` skips both the id3 chunk and the cover file
-- [ ] `--format flac` produces a `.flac` file at the layout path containing the same metadata (verifiable via `ffmpeg -i` output or file signature + Vorbis comment block)
-- [ ] `--format flac` without ffmpeg on PATH and without `--ffmpeg` fails with a clear, actionable error before any download starts
-- [ ] `--ffmpeg <path>` is honored over PATH resolution
-- [ ] Server-triggered downloads gain the same behavior without code changes to the server
-- [ ] Tests: hand-built minimal wav buffers in memory — parse the written tag structure back and assert chunk placement, size field, and frame contents; cover/tag failures simulated with a scripted fetch and asserted non-fatal; ffmpeg resolution order and missing-ffmpeg error tested with a scripted PATH/spawn (no real ffmpeg required in tests)
+- [ ] With a (scripted or real) ffmpeg available, a download produces `<Album>/<NN> - <Name>.flac` containing the title/artist/album/track metadata (verify via ffprobe/ffmpeg -i output or by parsing the Vorbis comment block)
+- [ ] Lyrics land in the FLAC Vorbis comments when a lyric exists; the cover is attached as a picture
+- [ ] Without ffmpeg, the wav lands bit-identical (byte-equal to the fetched bytes) plus a `<basename>.json` sidecar with cid/name/artists/albumCid/albumName/trackNumber
+- [ ] The fallback never errors just because ffmpeg is missing; the FLAC path errors clearly only when ffmpeg resolution succeeds but the conversion itself fails
+- [ ] The Album directory contains `cover.<ext>` on both paths (downloaded once, skipped when present)
+- [ ] Any cover/lyric/sidecar failure leaves the download status `downloaded`
+- [ ] Skip-existing checks the effective target (`.flac` in ffmpeg mode, `.wav` otherwise); re-running with `--force` re-downloads
+- [ ] `--ffmpeg <path>` is honored over PATH resolution; a bogus explicit path errors clearly
+- [ ] Server-triggered downloads use the same pipeline (wav fallback unless the server host has ffmpeg) without server code changes
+- [ ] Tests: ffmpeg resolution order (--ffmpeg > PATH > none) and conversion invocation tested with a scripted spawn — no real ffmpeg required; fallback path asserts byte-identical wav + JSON sidecar contents; cover/lyric failures simulated and asserted non-fatal
