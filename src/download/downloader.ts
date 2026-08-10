@@ -30,6 +30,23 @@ export interface SpawnResult {
 }
 
 /**
+ * Per-Song lifecycle observation (ticket clack-01): a download run emits
+ * phase "download" → zero or more "progress" → (FLAC path) phase "convert" →
+ * terminal phase "done"/"failed" (failed always carries error). A skipped
+ * Song (target exists, no force) emits only "done". received is the .part
+ * file's running total, so resume starts above zero; total is null when the
+ * server does not advertise a length.
+ */
+export type SongEvent =
+  | { type: "progress"; song: LibraryRow; received: number; total: number | null }
+  | {
+      type: "phase";
+      song: LibraryRow;
+      phase: "download" | "convert" | "done" | "failed";
+      error?: string;
+    };
+
+/**
  * Process-spawning seam (ADR-0004): tests inject a scripted implementation so
  * no real ffmpeg is required. Defaults to node:child_process.spawn.
  */
@@ -54,6 +71,11 @@ export interface DownloadOptions {
    */
   coverUrlFor?: (song: LibraryRow) => string | null;
   spawnImpl?: SpawnImpl;
+  /**
+   * Observation hook for per-Song lifecycle events (ticket clack-01). Every
+   * emission site null-checks: absent → zero overhead, zero behavior change.
+   */
+  onSongEvent?: (event: SongEvent) => void;
 }
 
 const DEFAULT_CONCURRENCY = 4;
@@ -224,55 +246,64 @@ async function downloadOneFlac(
   coverFor: (song: LibraryRow, albumDir: string) => Promise<string | null>,
 ): Promise<DownloadResult> {
   const path = targetPath(song, opts.dir, "flac");
+  const emit = opts.onSongEvent;
   if (!song.sourceUrl) {
+    emit?.({ type: "phase", song, phase: "failed", error: "no sourceUrl" });
     return { cid: song.cid, path, status: "failed", error: "no sourceUrl" };
   }
   // .flac and .wav are interchangeable targets for the same Song (ADR-0004) —
   // symmetric with the wav-mode check; upgrading wav→flac is --force's job.
   const wavPath = targetPath(song, opts.dir, "wav");
   if (!opts.force && (existsSync(path) || existsSync(wavPath))) {
+    emit?.({ type: "phase", song, phase: "done" });
     return { cid: song.cid, path: existsSync(path) ? path : wavPath, status: "skipped" };
   }
   // Ticket 09: the in-flight wav payload is `<wav target>.part` — one resume
   // mechanism for both formats. A complete pair (size === recorded size)
   // skips the fetch entirely and goes straight to conversion.
   const partPath = `${wavPath}.part`;
+  emit?.({ type: "phase", song, phase: "download" });
   try {
-    await downloadToPart(song.sourceUrl, partPath, fetchImpl);
+    await downloadToPart(
+      song.sourceUrl,
+      partPath,
+      fetchImpl,
+      emit
+        ? (received, total) => emit({ type: "progress", song, received, total })
+        : undefined,
+    );
   } catch (err) {
     // the partial .part + control file stay on disk for the next run
-    return { cid: song.cid, path, status: "failed", error: err instanceof Error ? err.message : String(err) };
+    const error = err instanceof Error ? err.message : String(err);
+    emit?.({ type: "phase", song, phase: "failed", error });
+    return { cid: song.cid, path, status: "failed", error };
   }
   // Auxiliary work is best-effort: lyrics and cover never fail the song.
   const lyric = await fetchLyricText(song, opts, fetchImpl);
   const coverPath = song.albumName ? await coverFor(song, dirname(path)) : null;
   const spawnImpl = opts.spawnImpl ?? nodeSpawnImpl;
   const args = buildFfmpegArgs(partPath, path, song, lyric, coverPath);
+  emit?.({ type: "phase", song, phase: "convert" });
   let conversion: SpawnResult;
   try {
     conversion = await spawnImpl(opts.ffmpeg, args);
   } catch (err) {
-    return {
-      cid: song.cid,
-      path,
-      status: "failed",
-      error: `ffmpeg failed to start: ${err instanceof Error ? err.message : String(err)}`,
-    };
+    const error = `ffmpeg failed to start: ${err instanceof Error ? err.message : String(err)}`;
+    emit?.({ type: "phase", song, phase: "failed", error });
+    return { cid: song.cid, path, status: "failed", error };
   }
   if (conversion.code !== 0) {
     // The completed .part + control file stay: a rerun converts without
     // re-downloading. Only the half-written .flac output is removed.
     rmSync(path, { force: true });
-    return {
-      cid: song.cid,
-      path,
-      status: "failed",
-      error: `ffmpeg exited ${conversion.code}: ${stderrTail(conversion.stderr)}`,
-    };
+    const error = `ffmpeg exited ${conversion.code}: ${stderrTail(conversion.stderr)}`;
+    emit?.({ type: "phase", song, phase: "failed", error });
+    return { cid: song.cid, path, status: "failed", error };
   }
   rmSync(partPath, { force: true });
   rmSync(controlPathFor(partPath), { force: true });
   await writeLrcSidecar(path, lyric);
+  emit?.({ type: "phase", song, phase: "done" });
   return { cid: song.cid, path, status: "downloaded" };
 }
 
@@ -284,26 +315,39 @@ async function downloadOneWav(
   coverFor: (song: LibraryRow, albumDir: string) => Promise<string | null>,
 ): Promise<DownloadResult> {
   const path = targetPath(song, opts.dir);
+  const emit = opts.onSongEvent;
   if (!song.sourceUrl) {
+    emit?.({ type: "phase", song, phase: "failed", error: "no sourceUrl" });
     return { cid: song.cid, path, status: "failed", error: "no sourceUrl" };
   }
   // .flac and .wav are interchangeable targets for the same Song (ADR-0004):
   // an existing FLAC conversion satisfies the wav-mode skip check too.
   const flacPath = targetPath(song, opts.dir, "flac");
   if (!opts.force && (existsSync(path) || existsSync(flacPath))) {
+    emit?.({ type: "phase", song, phase: "done" });
     return { cid: song.cid, path: existsSync(path) ? path : flacPath, status: "skipped" };
   }
+  emit?.({ type: "phase", song, phase: "download" });
   try {
     // Ticket 09: stream into `<final>.part`; the rename is the atomic
     // finalize, so the final filename only ever appears complete. A
     // mid-stream failure leaves .part + control for the next run and
     // nothing at the final path.
     const partPath = `${path}.part`;
-    await downloadToPart(song.sourceUrl, partPath, fetchImpl);
+    await downloadToPart(
+      song.sourceUrl,
+      partPath,
+      fetchImpl,
+      emit
+        ? (received, total) => emit({ type: "progress", song, received, total })
+        : undefined,
+    );
     renameSync(partPath, path);
     rmSync(controlPathFor(partPath), { force: true });
   } catch (err) {
-    return { cid: song.cid, path, status: "failed", error: err instanceof Error ? err.message : String(err) };
+    const error = err instanceof Error ? err.message : String(err);
+    emit?.({ type: "phase", song, phase: "failed", error });
+    return { cid: song.cid, path, status: "failed", error };
   }
   // All sidecars are best-effort; none of them may fail the download.
   const lyric = await fetchLyricText(song, opts, fetchImpl);
@@ -314,6 +358,7 @@ async function downloadOneWav(
     // sidecar failures never fail the download
   }
   if (song.albumName) await coverFor(song, dirname(path));
+  emit?.({ type: "phase", song, phase: "done" });
   return { cid: song.cid, path, status: "downloaded" };
 }
 
