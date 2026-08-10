@@ -1,13 +1,4 @@
-import type { SearchHit, Store } from "../types.js";
-
-/**
- * Run an FTS search against the local mirror. Pure delegation to the Store —
- * ranking and multi-field matching (Song name, artists, Album name) are the
- * Store's contract.
- */
-export function runSearch(store: Store, query: string, opts: { limit: number }): SearchHit[] {
-  return store.search(query, opts.limit);
-}
+import type { SearchHit } from "../types.js";
 
 /**
  * Render hits as an aligned plain-text table: CID / Name / Artists / Album.

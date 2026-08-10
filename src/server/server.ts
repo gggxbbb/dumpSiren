@@ -3,8 +3,8 @@ import { fileURLToPath } from "node:url";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { downloadSongs, targetPath } from "../download/downloader.js";
-import { dumpLibrary, type DumpFormat } from "../dump/dump.js";
+import { coverUrlForStore, downloadSongs, targetPath } from "../download/downloader.js";
+import { dumpLibrary, DUMP_FORMATS, type DumpFormat } from "../dump/dump.js";
 import { runSync } from "../sync/sync.js";
 import type { SirenApi, Store, SyncProgress } from "../types.js";
 
@@ -141,7 +141,7 @@ export function buildServer(deps: ServerDeps): { app: Hono } {
       dir: deps.dir,
       ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
       ...(deps.ffmpeg ? { ffmpeg: deps.ffmpeg } : {}),
-      coverUrlFor: (s) => (s.albumCid ? (deps.store.getAlbum(s.albumCid)?.coverUrl ?? null) : null),
+      coverUrlFor: coverUrlForStore(deps.store),
     });
     return c.json({ result });
   });
@@ -159,17 +159,28 @@ export function buildServer(deps: ServerDeps): { app: Hono } {
     }),
   );
 
+  // Full library rows with downloaded state — the console's browse view.
+  app.get("/api/library", (c) =>
+    c.json({
+      songs: deps.store.library().map((row) => ({
+        ...row,
+        downloaded:
+          existsSync(targetPath(row, deps.dir)) || existsSync(targetPath(row, deps.dir, "flac")),
+      })),
+    }),
+  );
+
   app.get("/api/dump", (c) => {
     const format = c.req.query("format");
-    if (format !== "json" && format !== "csv" && format !== "xml") {
+    if (!(DUMP_FORMATS as readonly string[]).includes(format ?? "")) {
       return c.json({ error: `unknown format "${format ?? ""}" — expected json | csv | xml` }, 400);
     }
     const album = c.req.query("album");
     const output = dumpLibrary(deps.store, {
-      format,
+      format: format as DumpFormat,
       ...(album !== undefined ? { albumCid: album } : {}),
     });
-    return c.body(output, 200, { "Content-Type": DUMP_CONTENT_TYPES[format] });
+    return c.body(output, 200, { "Content-Type": DUMP_CONTENT_TYPES[format as DumpFormat] });
   });
 
   // --- static hosting ------------------------------------------------------

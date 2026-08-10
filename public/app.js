@@ -31,6 +31,7 @@ const els = {
   searchInput: document.getElementById("search-input"),
   searchBtn: document.getElementById("search-btn"),
   errorLine: document.getElementById("error-line"),
+  resultsNote: document.getElementById("results-note"),
   results: document.getElementById("results"),
   resultsBody: document.getElementById("results-body"),
   resultsEmpty: document.getElementById("results-empty"),
@@ -71,15 +72,15 @@ function sanitize(name) {
   return name.replace(/[\\/:*?"<>|]/g, "_");
 }
 
-/** Audio extension from the Song's sourceUrl, ".wav" when unknown. */
+/** Audio extension from the Song's sourceUrl, ".bin" when unknown (mirrors server extensionOf). */
 function extOf(sourceUrl) {
-  if (!sourceUrl) return ".wav";
+  if (!sourceUrl) return ".bin";
   try {
     const path = new URL(sourceUrl).pathname;
     const dot = path.lastIndexOf(".");
-    return dot > path.lastIndexOf("/") ? path.slice(dot) : ".wav";
+    return dot > path.lastIndexOf("/") ? path.slice(dot) : ".bin";
   } catch {
-    return ".wav";
+    return ".bin";
   }
 }
 
@@ -115,12 +116,37 @@ async function refreshStatus() {
   }
 }
 
+// --- browse (full library) --------------------------------------------------
+
+/** Fetch the whole library and render the first SEARCH_LIMIT rows. */
+async function browse() {
+  clearError();
+  closePlayer();
+  try {
+    const body = await fetchJson("/api/library");
+    // library rows carry their own downloaded flag — seed the badge set
+    downloaded.clear();
+    for (const song of body.songs) {
+      if (song.downloaded) downloaded.add(song.cid);
+    }
+    const total = body.songs.length;
+    renderResults(body.songs.slice(0, SEARCH_LIMIT), {
+      note: `共 ${total} 首，显示前 ${Math.min(total, SEARCH_LIMIT)} 首 — 搜索以精确查找`,
+    });
+  } catch (err) {
+    showError(`加载曲库失败：${err.message}`);
+  }
+}
+
 // --- search -----------------------------------------------------------------
 
 async function runSearch(event) {
   event.preventDefault();
   const q = els.searchInput.value.trim();
-  if (!q) return; // empty query: don't fire
+  if (!q) {
+    await browse(); // empty query = browse the whole library
+    return;
+  }
   clearError();
   closePlayer();
   els.searchBtn.disabled = true;
@@ -134,7 +160,7 @@ async function runSearch(event) {
   }
 }
 
-function renderResults(hits) {
+function renderResults(hits, options = {}) {
   hitsByCid.clear();
   els.resultsBody.textContent = "";
   for (const hit of hits) hitsByCid.set(hit.cid, hit);
@@ -166,6 +192,8 @@ function renderResults(hits) {
 
   els.results.hidden = hits.length === 0;
   els.resultsEmpty.hidden = hits.length !== 0;
+  els.resultsNote.hidden = !options.note;
+  els.resultsNote.textContent = options.note ?? "";
 }
 
 /** Rebuild the action cell (badge + play, or download button) for one row. */
@@ -358,4 +386,4 @@ function watchSync() {
 
 els.searchForm.addEventListener("submit", runSearch);
 els.syncBtn.addEventListener("click", startSync);
-void refreshStatus();
+void browse();

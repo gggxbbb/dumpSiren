@@ -45,7 +45,7 @@ export interface AlbumDetail extends AlbumSummary {
 
 /**
  * SDK-style client over the SIREN API (mocking seam: system boundary).
- * Each operation is independently mockable; implementations live in src/api.ts.
+ * Each operation is independently mockable; implementations live in src/siren/api.ts.
  */
 export interface SirenApi {
   listSongs(): Promise<SongSummary[]>;
@@ -106,7 +106,7 @@ export interface StoredAlbum {
 
 /**
  * The local SQLite store (ADR-0001). The only module that speaks SQL.
- * Implemented by src/db.ts; tests use a real temporary database.
+ * Implemented by src/store/db.ts; tests use a real temporary database.
  */
 export interface Store {
   /** Atomically replace all mirrored content (full refresh, ADR-0002). */

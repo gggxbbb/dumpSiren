@@ -52,12 +52,19 @@ export function resolveTargets(
       addSong(song);
       hits += 1;
     } else if (store.getAlbum(target)) {
-      hits += expandAlbum(target);
+      // the Album matched — it is a hit even if its tracks are all absent
+      // from the mirror (expansion then legitimately yields zero songs)
+      expandAlbum(target);
+      hits += 1;
     } else {
       const mode = target.includes("*") || target.includes("?") ? "glob" : "substring";
       for (const match of store.matchNames({ pattern: target, mode, scope })) {
-        hits +=
-          match.kind === "song" ? (addSong(store.getSong(match.cid)) ? 1 : 0) : expandAlbum(match.cid);
+        if (match.kind === "song") {
+          hits += addSong(store.getSong(match.cid)) ? 1 : 0;
+        } else {
+          expandAlbum(match.cid);
+          hits += 1;
+        }
       }
     }
     if (hits === 0) {

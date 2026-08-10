@@ -5,8 +5,15 @@ import { dirname, extname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
-import type { LibraryRow } from "../types.js";
+import { pooled } from "../lib/pooled.js";
+import type { LibraryRow, Store } from "../types.js";
 import { controlPathFor, downloadToPart } from "./part.js";
+
+/** Store-backed Album-cover resolver shared by the CLI and the server. */
+export function coverUrlForStore(store: Store): (song: LibraryRow) => string | null {
+  return (song) =>
+    song.albumCid ? (store.getAlbum(song.albumCid)?.coverUrl ?? null) : null;
+}
 
 /** Outcome of a single Song download attempt. */
 export interface DownloadResult {
@@ -73,8 +80,8 @@ function extensionOf(url: string): string {
 export function targetPath(song: LibraryRow, dir: string, format: "wav" | "flac" = "wav"): string {
   const ext = format === "flac" ? ".flac" : song.sourceUrl ? extensionOf(song.sourceUrl) : ".bin";
   if (song.albumName) {
-    const nn = String(song.trackNumber ?? 0).padStart(2, "0");
-    return join(dir, sanitize(song.albumName), `${nn} - ${sanitize(song.name)}${ext}`);
+    const trackNo = String(song.trackNumber ?? 0).padStart(2, "0");
+    return join(dir, sanitize(song.albumName), `${trackNo} - ${sanitize(song.name)}${ext}`);
   }
   return join(dir, "_singles", `${sanitize(song.name)}${ext}`);
 }
@@ -220,13 +227,16 @@ async function downloadOneFlac(
   if (!song.sourceUrl) {
     return { cid: song.cid, path, status: "failed", error: "no sourceUrl" };
   }
-  if (!opts.force && existsSync(path)) {
-    return { cid: song.cid, path, status: "skipped" };
+  // .flac and .wav are interchangeable targets for the same Song (ADR-0004) —
+  // symmetric with the wav-mode check; upgrading wav→flac is --force's job.
+  const wavPath = targetPath(song, opts.dir, "wav");
+  if (!opts.force && (existsSync(path) || existsSync(wavPath))) {
+    return { cid: song.cid, path: existsSync(path) ? path : wavPath, status: "skipped" };
   }
   // Ticket 09: the in-flight wav payload is `<wav target>.part` — one resume
   // mechanism for both formats. A complete pair (size === recorded size)
   // skips the fetch entirely and goes straight to conversion.
-  const partPath = `${targetPath(song, opts.dir, "wav")}.part`;
+  const partPath = `${wavPath}.part`;
   try {
     await downloadToPart(song.sourceUrl, partPath, fetchImpl);
   } catch (err) {
@@ -333,20 +343,10 @@ export async function downloadSongs(
     coverInflight.set(key, pending);
     return pending;
   };
-  const results = new Array<DownloadResult>(songs.length);
-  let next = 0;
-  async function runner(): Promise<void> {
-    while (next < songs.length) {
-      const index = next;
-      next += 1;
-      const song = songs[index]!;
-      results[index] = opts.ffmpeg
-        ? await downloadOneFlac(song, { ...opts, ffmpeg: opts.ffmpeg }, fetchImpl, coverFor)
-        : await downloadOneWav(song, opts, fetchImpl, coverFor);
-    }
-  }
-  const runners: Promise<void>[] = [];
-  for (let i = 0; i < Math.min(limit, songs.length); i++) runners.push(runner());
-  await Promise.all(runners);
+  const results = await pooled(songs, limit, (song) =>
+    opts.ffmpeg
+      ? downloadOneFlac(song, { ...opts, ffmpeg: opts.ffmpeg }, fetchImpl, coverFor)
+      : downloadOneWav(song, opts, fetchImpl, coverFor),
+  );
   return results;
 }

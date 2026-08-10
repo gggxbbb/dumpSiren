@@ -9,11 +9,11 @@ import { openStore } from "./store/db.js";
 import type { Store } from "./types.js";
 import { defaultDbPath } from "./store/paths.js";
 import { runSync } from "./sync/sync.js";
-import { formatSearchTable, runSearch } from "./search/search.js";
+import { formatSearchTable } from "./search/search.js";
 import { resolveTargets } from "./download/resolve.js";
-import { downloadSongs } from "./download/downloader.js";
+import { coverUrlForStore, downloadSongs } from "./download/downloader.js";
 import { resolveFfmpeg } from "./download/ffmpeg.js";
-import { dumpLibrary, type DumpFormat } from "./dump/dump.js";
+import { dumpLibrary, DUMP_FORMATS, type DumpFormat } from "./dump/dump.js";
 import { buildServer } from "./server/server.js";
 
 const program = new Command();
@@ -77,7 +77,7 @@ program
     if (!store) return;
     try {
       const limit = Number.parseInt(opts.limit, 10);
-      const hits = runSearch(store, query, { limit: Number.isNaN(limit) ? 20 : limit });
+      const hits = store.search(query, Number.isNaN(limit) ? 20 : limit);
       if (opts.json) console.log(JSON.stringify(hits, null, 2));
       else console.log(formatSearchTable(hits));
     } finally {
@@ -139,8 +139,7 @@ program
           force: opts.force ?? false,
           lyric: opts.lyric ?? true,
           ...(ffmpeg ? { ffmpeg } : {}),
-          coverUrlFor: (song) =>
-            song.albumCid ? (store.getAlbum(song.albumCid)?.coverUrl ?? null) : null,
+          coverUrlFor: coverUrlForStore(store),
         });
         for (const r of results) {
           if (r.status === "downloaded") console.log(`downloaded  ${r.path}`);
@@ -162,7 +161,7 @@ program
   .option("--out <file>", "write to a file instead of stdout")
   .option("--album <cid>", "restrict to one Album")
   .action(async (opts: { format: string; out?: string; album?: string }) => {
-    if (!["json", "csv", "xml"].includes(opts.format)) {
+    if (!(DUMP_FORMATS as readonly string[]).includes(opts.format)) {
       console.error(`unknown format "${opts.format}" — expected json | csv | xml`);
       process.exitCode = 1;
       return;

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openStore } from "../../src/store/db.js";
-import { formatSearchTable, runSearch } from "../../src/search/search.js";
+import { formatSearchTable } from "../../src/search/search.js";
 import type { AlbumDetail, Snapshot, SongDetail, Store } from "../../src/types.js";
 
 // Fixture design notes:
@@ -81,44 +81,44 @@ describe("searchCmd", () => {
   });
 
   it("matches a CJK substring inside a Song name (trigram, not whole-token)", () => {
-    const hits = runSearch(store, "大决战", { limit: 10 });
+    const hits = store.search("大决战", 10);
     const names = hits.map((h) => h.name);
     expect(names).toContain("毛茸茸大决战！");
     expect(names).toContain("大决战终章");
   });
 
   it("ranks the tighter match first", () => {
-    const hits = runSearch(store, "大决战", { limit: 10 });
+    const hits = store.search("大决战", 10);
     expect(hits.map((h) => h.cid)).toEqual(["100", "101"]);
     expect(hits[0]!.rank).toBeLessThan(hits[1]!.rank);
   });
 
   it("matches against Album name, not just Song name", () => {
-    const hits = runSearch(store, "Fluffy", { limit: 10 });
+    const hits = store.search("Fluffy", 10);
     expect(hits.map((h) => h.cid).sort()).toEqual(["101", "102"]);
     for (const hit of hits) expect(hit.albumName).toBe("Fluffy OST");
   });
 
   it("matches against artists", () => {
-    const hits = runSearch(store, "Obadiah", { limit: 10 });
+    const hits = store.search("Obadiah", 10);
     expect(hits.map((h) => h.cid)).toEqual(["101"]);
     expect(hits[0]!.artists).toContain("Obadiah Brown-Beach");
   });
 
   it("caps results at the limit", () => {
-    const hits = runSearch(store, "大决战", { limit: 1 });
+    const hits = store.search("大决战", 1);
     expect(hits).toHaveLength(1);
     expect(hits[0]!.cid).toBe("100");
   });
 
   it("serializes hits as JSON that round-trips to the same data", () => {
-    const hits = runSearch(store, "大决战", { limit: 10 });
+    const hits = store.search("大决战", 10);
     expect(JSON.parse(JSON.stringify(hits))).toEqual(hits);
   });
 
   describe("formatSearchTable", () => {
     it("renders an aligned table with CID / Name / Artists / Album columns", () => {
-      const hits = runSearch(store, "大决战", { limit: 10 });
+      const hits = store.search("大决战", 10);
       const table = formatSearchTable(hits);
       const lines = table.split("\n");
 
@@ -148,7 +148,7 @@ describe("searchCmd", () => {
     });
 
     it("renders '-' for a hit with no Album", () => {
-      const hits = runSearch(store, "大决战", { limit: 10 });
+      const hits = store.search("大决战", 10);
       const tight = hits.find((h) => h.cid === "100")!;
       expect(tight.albumName).toBeNull();
       expect(formatSearchTable([tight])).toContain("-");

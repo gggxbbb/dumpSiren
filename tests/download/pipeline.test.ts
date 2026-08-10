@@ -333,7 +333,23 @@ describe("download pipeline (ADR-0004)", () => {
       expect(spawns).toEqual([]);
     });
 
-    it("flac mode re-converts when only the .wav exists (effective target is .flac)", async () => {
+    it("flac mode reports skipped when only the .wav exists (interchangeable, ADR-0004)", async () => {
+      mkdirSync(join(dir, "_singles"), { recursive: true });
+      const wavPath = join(dir, "_singles", "Lone Trail.wav");
+      writeFileSync(wavPath, "OLDWAV");
+      const { fetchImpl } = scriptedFetch({ [WAV_URLS[2]]: ok("WAVBYTES") });
+      const { spawnImpl } = scriptedSpawn(0);
+      const results = await downloadSongs([singleSong], {
+        dir,
+        ffmpeg: "/fake/ffmpeg",
+        fetchImpl,
+        spawnImpl,
+      });
+      expect(results[0]!.status).toBe("skipped");
+      expect(results[0]!.path).toBe(wavPath);
+    });
+
+    it("flac mode with --force re-downloads and converts despite an existing .wav", async () => {
       mkdirSync(join(dir, "_singles"), { recursive: true });
       writeFileSync(join(dir, "_singles", "Lone Trail.wav"), "OLDWAV");
       const { fetchImpl } = scriptedFetch({ [WAV_URLS[2]]: ok("WAVBYTES") });
@@ -341,6 +357,7 @@ describe("download pipeline (ADR-0004)", () => {
       const results = await downloadSongs([singleSong], {
         dir,
         ffmpeg: "/fake/ffmpeg",
+        force: true,
         fetchImpl,
         spawnImpl,
       });

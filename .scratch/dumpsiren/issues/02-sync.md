@@ -8,9 +8,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] Running `dumpsiren sync` populates the local database with all Songs and Albums from the live API
-- [ ] Re-running sync replaces stale rows — deleted upstream entries disappear, changed fields update
-- [ ] Every Song row carries `sourceUrl`, `lyricUrl`, and MV flags after sync (detail fetch, not list-only)
+- [x] Running `dumpsiren sync` populates the local database with all Songs and Albums from the live API
+- [x] Re-running sync replaces stale rows — deleted upstream entries disappear, changed fields update
+- [x] Every Song row carries `sourceUrl`, `lyricUrl`, and MV flags after sync (detail fetch, not list-only)
 - [ ] Fetch concurrency never exceeds 8; transient failures retry with backoff (max 2), requests time out at 10s
 - [ ] A progress callback reports fetched/total as the run proceeds
 - [ ] Tests: sync orchestration verified against a mocked API client with a real temporary database, including the stale-row replacement case

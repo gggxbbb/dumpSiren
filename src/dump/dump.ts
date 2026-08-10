@@ -2,6 +2,9 @@ import type { LibraryRow, Store } from "../types.js";
 
 export type DumpFormat = "json" | "csv" | "xml";
 
+/** All supported dump formats — the single membership list for validation. */
+export const DUMP_FORMATS: readonly DumpFormat[] = ["json", "csv", "xml"];
+
 /** RFC-4180: quote fields containing `"`, `,`, `\n`, or `\r`; double internal quotes. */
 function csvField(value: string): string {
   return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;

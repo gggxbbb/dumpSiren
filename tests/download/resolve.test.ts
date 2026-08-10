@@ -68,7 +68,19 @@ const album2: AlbumDetail = {
   ],
 };
 
-const snapshot: Snapshot = { songs: [song1, song2, song3], albums: [album1, album2] };
+// A3's only track is absent from the mirror — expansion legitimately yields zero songs.
+const album3: AlbumDetail = {
+  cid: "A3",
+  name: "Empty Album",
+  artists: ["MSR"],
+  coverUrl: "https://cdn.example.com/a3.png",
+  coverDeUrl: "https://cdn.example.com/a3_de.png",
+  intro: "intro",
+  belong: "Arknights",
+  songs: [{ cid: "998", name: "Missing", artists: ["MSR"] }],
+};
+
+const snapshot: Snapshot = { songs: [song1, song2, song3], albums: [album1, album2, album3] };
 
 describe("resolveTargets", () => {
   let dir: string;
@@ -143,5 +155,11 @@ describe("resolveTargets", () => {
     const plan = resolveTargets(store, ["A2"]);
     expect(plan.errors).toEqual([]);
     expect(plan.songs.map((s) => s.cid)).toEqual(["102"]);
+  });
+
+  it("an album CID whose tracks are all missing is a hit with an empty expansion — no false zero-match error", () => {
+    const plan = resolveTargets(store, ["A3"]);
+    expect(plan.errors).toEqual([]);
+    expect(plan.songs).toEqual([]);
   });
 });

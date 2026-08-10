@@ -18,7 +18,7 @@ All auxiliary work (cover fetch, lyric fetch, metadata sidecar write) is best-ef
 - [x] The fallback never errors just because ffmpeg is missing; the FLAC path errors clearly only when ffmpeg resolution succeeds but the conversion itself fails
 - [x] The Album directory contains `cover.<ext>` on both paths (downloaded once, skipped when present)
 - [x] Any cover/lyric/sidecar failure leaves the download status `downloaded`
-- [x] Skip-existing checks the effective target (`.flac` in ffmpeg mode, `.wav` otherwise); re-running with `--force` re-downloads
+- [x] Skip-existing treats `.flac` and `.wav` as interchangeable targets both ways (ADR-0004); re-running with `--force` re-downloads and converts
 - [x] `--ffmpeg <path>` is honored over PATH resolution; a bogus explicit path errors clearly
 - [x] Server-triggered downloads use the same pipeline (wav fallback unless the server host has ffmpeg) without server code changes
 - [x] Tests: ffmpeg resolution order (--ffmpeg > PATH > none) and conversion invocation tested with a scripted spawn — no real ffmpeg required; fallback path asserts byte-identical wav + JSON sidecar contents; cover/lyric failures simulated and asserted non-fatal
