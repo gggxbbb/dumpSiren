@@ -2,44 +2,59 @@ name: publish
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "tests/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/publish.yml"
+  workflow_dispatch: # 手动触发
+
+permissions:
+  id-token: write # Required for OIDC
+  contents: read
 
 jobs:
   publish:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: pnpm
-          registry-url: https://registry.npmjs.org
+          version: 11
 
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false # never use caching in release builds
 
-      # allowBuilds in pnpm-workspace.yaml already approves better-sqlite3/esbuild;
-      # rebuild is a no-op safety net for the native module
-      - run: pnpm rebuild better-sqlite3
+      # allowBuilds 已提交在 pnpm-workspace.yaml，better-sqlite3 的原生构建会被批准
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
-      - run: pnpm build
-      - run: pnpm test
-
-      # Tag and package.json must agree: v0.1.0 → 0.1.0
-      - name: verify tag matches package version
+      # prepublishOnly 会自动执行：build（清 dist + tsc）+ 测试
+      - name: Publish
+        shell: bash
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
-          PKG=$(node -p "require('./package.json').version")
-          if [ "$TAG" != "$PKG" ]; then
-            echo "tag $GITHUB_REF_NAME does not match package.json version $PKG"
-            exit 1
+          set +e
+          output=$(pnpm publish --access public --no-git-checks 2>&1)
+          status=$?
+          echo "$output"
+
+          if [ $status -eq 0 ]; then
+            echo "Publish succeeded"
+            exit 0
           fi
 
-      - run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          if echo "$output" | grep -q "You cannot publish over the previously published versions"; then
+            echo "Version already published; treating as success."
+            exit 0
+          fi
+
+          echo "Publish failed with an unexpected error."
+          exit $status
