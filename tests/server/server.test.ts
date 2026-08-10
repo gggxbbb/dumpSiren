@@ -66,13 +66,16 @@ interface MockApi {
  * detail fetches resolve immediately once the lists have resolved.
  */
 function makeGatedApi(snapshot: Snapshot): MockApi {
-  const gate = Promise.withResolvers<void>();
-  const open = (): void => gate.resolve();
+  // lib ES2022 / Node 20: no Promise.withResolvers — executor form it is
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
   return {
     open,
     api: {
       listSongs: async () => {
-        await gate.promise;
+        await gate;
         return snapshot.songs.map((s) => ({
           cid: s.cid,
           name: s.name,
@@ -86,7 +89,7 @@ function makeGatedApi(snapshot: Snapshot): MockApi {
         return song;
       },
       listAlbums: async () => {
-        await gate.promise;
+        await gate;
         return snapshot.albums.map((a) => ({
           cid: a.cid,
           name: a.name,

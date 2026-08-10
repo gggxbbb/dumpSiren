@@ -25,11 +25,6 @@ program
   .version("0.1.0")
   .option("--db <path>", "override the database location");
 
-const notImplemented = (name: string) => () => {
-  console.error(`${name} is not implemented yet`);
-  process.exitCode = 1;
-};
-
 /** Open the mirror if it exists; otherwise tell the user to sync first. */
 const openExistingStore = (): Store | null => {
   const { db } = program.opts<{ db?: string }>();
@@ -177,6 +172,25 @@ program
   .option("--port <n>", "listen port", "7878")
   .option("--host <addr>", "listen address", "127.0.0.1")
   .option("--dir <path>", "library directory", "./siren-library")
-  .action(notImplemented("serve"));
+  .action((opts: { port: string; host: string; dir: string }) => {
+    const store = openExistingStore();
+    if (!store) return;
+    const port = Number.parseInt(opts.port, 10);
+    if (Number.isNaN(port)) {
+      console.error(`invalid --port "${opts.port}"`);
+      process.exitCode = 1;
+      store.close();
+      return;
+    }
+    const { app } = buildServer({ store, api: createSirenApi(), dir: opts.dir });
+    const server = serve({ fetch: app.fetch, port, hostname: opts.host });
+    console.log(`dumpsiren console listening at http://${opts.host}:${port}`);
+    process.on("SIGINT", () => {
+      server.close(() => {
+        store.close();
+        process.exit(0);
+      });
+    });
+  });
 
 program.parse();

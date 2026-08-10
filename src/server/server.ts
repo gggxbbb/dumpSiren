@@ -85,7 +85,11 @@ export function buildServer(deps: ServerDeps): { app: Hono } {
         await stream.writeSSE({ event: "done", data: JSON.stringify({ status: "idle" }) });
         return;
       }
-      const finished = Promise.withResolvers<void>();
+      // lib ES2022 / Node 20: no Promise.withResolvers — executor form it is
+      let finish!: () => void;
+      const finished = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
       const listener = (frame: SseFrame): void => {
         const written = stream
           .writeSSE(
@@ -97,13 +101,13 @@ export function buildServer(deps: ServerDeps): { app: Hono } {
         if (frame.event === "done") {
           syncState.listeners.delete(listener);
           // flush the done frame before letting the stream close
-          void written.finally(() => finished.resolve());
+          void written.finally(() => finish());
         }
       };
       syncState.listeners.add(listener);
       stream.onAbort(() => {
         syncState.listeners.delete(listener);
-        finished.resolve();
+        finish();
       });
       // the sync may have finished between the check and the subscription
       if (!syncState.running) {
@@ -111,7 +115,7 @@ export function buildServer(deps: ServerDeps): { app: Hono } {
         await stream.writeSSE({ event: "done", data: JSON.stringify({ status: "idle" }) });
         return;
       }
-      await finished.promise;
+      await finished;
     }),
   );
 
