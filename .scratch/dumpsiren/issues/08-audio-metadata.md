@@ -6,6 +6,8 @@
 
 **Status:** ready-for-agent
 
+**FLAC extension (ADR-0004):** `downloadSongs` gains `format?: "wav" | "flac"` (default wav) and `ffmpegPath?: string`. In flac mode each Song's wav is downloaded to a temp file and converted through ffmpeg — resolved from `ffmpegPath` first, then PATH (`where`/`which`), failing the whole command with a clear error when neither yields a binary. ffmpeg writes the metadata natively (Vorbis comments: title/artist/album/track/lyrics) and the Album cover as an attached picture; the output lands at the same layout path with a `.flac` extension. `targetPath` gains a matching optional format parameter so skip-existing works for both formats. The wav path uses the hand-rolled ID3 writer instead — ffmpeg metadata flags are never duplicated into a second writer.
+
 - [ ] A downloaded wav parses as valid RIFF with an appended `id3 ` chunk; RIFF size field is updated; audio bytes are untouched
 - [ ] Tag frames contain the Song's title, artists, Album name, and track number
 - [ ] APIC holds the Album cover bytes; USLT holds the lyric text when a lyric was fetched
@@ -13,5 +15,8 @@
 - [ ] Songs without an Album get tags minus album/cover frames; songs without lyrics get no USLT
 - [ ] Any metadata failure (cover 404, lyric 404, malformed bytes) leaves the download status `downloaded`
 - [ ] `--no-tags` skips both the id3 chunk and the cover file
+- [ ] `--format flac` produces a `.flac` file at the layout path containing the same metadata (verifiable via `ffmpeg -i` output or file signature + Vorbis comment block)
+- [ ] `--format flac` without ffmpeg on PATH and without `--ffmpeg` fails with a clear, actionable error before any download starts
+- [ ] `--ffmpeg <path>` is honored over PATH resolution
 - [ ] Server-triggered downloads gain the same behavior without code changes to the server
-- [ ] Tests: hand-built minimal wav buffers in memory — parse the written tag structure back and assert chunk placement, size field, and frame contents; cover/tag failures simulated with a scripted fetch and asserted non-fatal
+- [ ] Tests: hand-built minimal wav buffers in memory — parse the written tag structure back and assert chunk placement, size field, and frame contents; cover/tag failures simulated with a scripted fetch and asserted non-fatal; ffmpeg resolution order and missing-ffmpeg error tested with a scripted PATH/spawn (no real ffmpeg required in tests)

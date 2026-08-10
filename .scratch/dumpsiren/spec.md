@@ -85,7 +85,7 @@ Not tested: the commander CLI wiring (plumbing, no behavior) and the thin ky cli
 
 - Streaming proxy (playing audio straight from `sourceUrl` without downloading) — deliberately cut; the console plays only the local library.
 - Authentication / multi-user — the console binds localhost; `--host` exposure is at the user's own risk.
-- Audio transcoding or format conversion — files are stored as served.
+- Audio transcoding **by default** — files are stored as served. (An opt-in `--format flac` conversion via user-supplied ffmpeg was later accepted; see ADR-0004.)
 - Incremental sync — explicitly rejected (ADR-0002).
 - Mobile-tuned UI polish — the console needs to be usable, not beautiful.
 - i18n of the CLI itself.
