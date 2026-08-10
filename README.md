@@ -72,6 +72,17 @@ pnpm typecheck
 - [`docs/adr/`](docs/adr/) — 架构决策记录（SQLite、全量刷新 sync、无构建前端、FLAC 优先管线）
 - [`.scratch/dumpsiren/spec.md`](.scratch/dumpsiren/spec.md) — 完整规格（33 条 user story）
 
+## 发版
+
+版本号即触发器：打 tag 推送后，GitHub Actions 会自动构建、测试并发布到 npm（[publish.yml](.github/workflows/publish.yml)）：
+
+```bash
+pnpm version 0.1.1    # 改 package.json 版本号并打 v0.1.1 tag
+git push --follow-tags
+```
+
+需要仓库 secret `NPM_TOKEN`（npmjs.com → Access Tokens → Granular Access Token，类型选 **Automation**，勾选 publish 权限）。
+
 ## License
 
 [MIT](LICENSE)
