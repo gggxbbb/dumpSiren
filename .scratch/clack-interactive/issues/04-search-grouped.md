@@ -1,6 +1,6 @@
 # 04 — search:专辑分组展示 + 交互搜索
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** 改造 `search` 命令,分流规则(spec 原则 1):
 
@@ -12,7 +12,7 @@
 
 **Blocked by:** 02 — sixel 封面渲染;03 — 交互原语
 
-- [ ] TTY 有参:分组渲染(封面 sixel + 组头 + 歌曲行),封面失败静默降级为无图
-- [ ] TTY 无参:ffmpegGate → text prompt → 分组渲染;Ctrl-C 走 cancelOrExit(130)
-- [ ] 非 TTY / --json:输出与现版逐字节一致;非 TTY 缺 query 报错
-- [ ] 现有 search 测试全绿;新增:分组渲染纯函数测试(种子 LibraryRow 组 → 断言文本结构,封面部分 stub)
+- [x] TTY 有参:分组渲染(封面 sixel + 组头 + 歌曲行),封面失败静默降级为无图
+- [x] TTY 无参:ffmpegGate → text prompt → 分组渲染;Ctrl-C 走 cancelOrExit(130)
+- [x] 非 TTY / --json:输出与现版逐字节一致;非 TTY 缺 query 报错
+- [x] 现有 search 测试全绿;新增:分组渲染纯函数测试(种子 LibraryRow 组 → 断言文本结构,封面部分 stub)

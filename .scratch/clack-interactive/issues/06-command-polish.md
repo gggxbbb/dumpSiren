@@ -1,6 +1,6 @@
 # 06 — sync / serve / dump 美化
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** 三个命令的 TTY 美化,非 TTY 全部走现版路径:
 
@@ -10,7 +10,7 @@
 
 **Blocked by:** 03 — 交互原语
 
-- [ ] sync TTY:spinner 进度 + outro 汇总;非 TTY 输出不变;失败路径退出码 1
-- [ ] serve TTY:URL note + ffmpegWarn;非 TTY 现版日志行
-- [ ] dump:requiredOption 降级;TTY 缺 format → select;非 TTY 缺 format → 报错退出码 1
-- [ ] 现有测试(含 server/dump)全绿;typecheck 通过
+- [x] sync TTY:spinner 进度 + outro 汇总;非 TTY 输出不变;失败路径退出码 1
+- [x] serve TTY:URL note + ffmpegWarn;非 TTY 现版日志行
+- [x] dump:requiredOption 降级;TTY 缺 format → select;非 TTY 缺 format → 报错退出码 1
+- [x] 现有测试(含 server/dump)全绿;typecheck 通过

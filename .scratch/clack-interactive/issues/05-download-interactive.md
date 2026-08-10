@@ -1,6 +1,6 @@
 # 05 — download:groupMultiselect 确认 + tasks 进度 + 重试
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** 改造 `download` 命令的 TTY 路径(非 TTY 整段走现版代码,零改动):
 
@@ -13,9 +13,9 @@
 
 **Blocked by:** 01 — 进度钩子;02 — sixel 封面;03 — 交互原语
 
-- [ ] 有参 TTY:groupMultiselect 分组确认(默认全选、可精修、空选择退出码 1);-y 跳过
-- [ ] 无参 TTY:text 搜索 → 同一 groupMultiselect → 下载
-- [ ] ffmpegGate/-y 时 ffmpegWarn/非 TTY 静默,三个分支位置正确
-- [ ] tasks 逐曲状态:百分比 → converting → ✓/✗;onSongEvent 接入
-- [ ] 总览 + 失败原因 + 重试循环;失败退出码 1
-- [ ] 非 TTY 路径(readline 确认/逐行结果)与现版逐字节一致;现有 download 测试全绿
+- [x] 有参 TTY:groupMultiselect 分组确认(默认全选、可精修、空选择退出码 1);-y 跳过
+- [x] 无参 TTY:text 搜索 → 同一 groupMultiselect → 下载
+- [x] ffmpegGate/-y 时 ffmpegWarn/非 TTY 静默,三个分支位置正确
+- [x] tasks 逐曲状态:百分比 → converting → ✓/✗;onSongEvent 接入
+- [x] 总览 + 失败原因 + 重试循环;失败退出码 1
+- [x] 非 TTY 路径(readline 确认/逐行结果)与现版逐字节一致;现有 download 测试全绿
