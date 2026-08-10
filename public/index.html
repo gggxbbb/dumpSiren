@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dumpSiren 控制台</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>dumpSiren 控制台</h1>
+    <p class="subtitle">塞壬唱片（Monster Siren）本地曲库</p>
+  </header>
+
+  <main>
+    <section id="sync-section" aria-label="曲库同步">
+      <button id="sync-btn" type="button">同步曲库</button>
+      <progress id="sync-progress" value="0" max="100" hidden></progress>
+      <span id="sync-text" role="status"></span>
+    </section>
+
+    <section id="search-section" aria-label="搜索">
+      <form id="search-form">
+        <input id="search-input" type="search" placeholder="搜索歌名 / 艺人 / 专辑…" autocomplete="off">
+        <button id="search-btn" type="submit">搜索</button>
+      </form>
+    </section>
+
+    <p id="error-line" role="alert" hidden></p>
+
+    <table id="results" hidden>
+      <thead>
+        <tr>
+          <th>CID</th>
+          <th>歌名</th>
+          <th>艺人</th>
+          <th>专辑</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="results-body"></tbody>
+    </table>
+    <p id="results-empty" hidden>没有匹配的结果。</p>
+  </main>
+
+  <footer>
+    <span>导出曲库：</span>
+    <a href="/api/dump?format=json" download="siren-library.json">JSON</a>
+    <a href="/api/dump?format=csv" download="siren-library.csv">CSV</a>
+    <a href="/api/dump?format=xml" download="siren-library.xml">XML</a>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

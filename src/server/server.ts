@@ -15,6 +15,8 @@ export interface ServerDeps {
   dir: string;
   /** Mocking seam for downloads (system boundary: HTTP). */
   fetchImpl?: typeof fetch;
+  /** Resolved ffmpeg binary; when set, downloads take the FLAC path (ADR-0004). */
+  ffmpeg?: string;
 }
 
 /** One outbound SSE frame. */
@@ -138,6 +140,8 @@ export function buildServer(deps: ServerDeps): { app: Hono } {
     const [result] = await downloadSongs([song], {
       dir: deps.dir,
       ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
+      ...(deps.ffmpeg ? { ffmpeg: deps.ffmpeg } : {}),
+      coverUrlFor: (s) => (s.albumCid ? (deps.store.getAlbum(s.albumCid)?.coverUrl ?? null) : null),
     });
     return c.json({ result });
   });
@@ -146,7 +150,12 @@ export function buildServer(deps: ServerDeps): { app: Hono } {
     c.json({
       songs: deps.store
         .library()
-        .map((row) => ({ cid: row.cid, downloaded: existsSync(targetPath(row, deps.dir)) })),
+        .map((row) => ({
+          cid: row.cid,
+          // .flac and .wav are interchangeable targets for the same Song (ADR-0004)
+          downloaded:
+            existsSync(targetPath(row, deps.dir)) || existsSync(targetPath(row, deps.dir, "flac")),
+        })),
     }),
   );
 

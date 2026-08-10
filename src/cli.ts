@@ -12,6 +12,7 @@ import { runSync } from "./sync/sync.js";
 import { formatSearchTable, runSearch } from "./search/search.js";
 import { resolveTargets } from "./download/resolve.js";
 import { downloadSongs } from "./download/downloader.js";
+import { resolveFfmpeg } from "./download/ffmpeg.js";
 import { dumpLibrary, type DumpFormat } from "./dump/dump.js";
 import { buildServer } from "./server/server.js";
 
@@ -92,13 +93,24 @@ program
   .option("--dir <path>", "library directory", "./siren-library")
   .option("--force", "re-download existing files")
   .option("--no-lyric", "skip .lrc sidecars")
+  .option("--ffmpeg <path>", "ffmpeg binary for FLAC conversion (default: PATH lookup; absent → wav + sidecars)")
   .option("--song", "match Targets against Songs only")
   .option("--album", "match Targets against Albums only")
   .action(
     async (
       targets: string[],
-      opts: { yes?: boolean; dir: string; force?: boolean; lyric?: boolean; song?: boolean; album?: boolean },
+      opts: { yes?: boolean; dir: string; force?: boolean; lyric?: boolean; ffmpeg?: string; song?: boolean; album?: boolean },
     ) => {
+      // Resolve ffmpeg before any download work: a bogus explicit --ffmpeg
+      // path is a hard error; absence falls back to wav + sidecars (ADR-0004).
+      let ffmpeg: string | undefined;
+      try {
+        ffmpeg = resolveFfmpeg(opts.ffmpeg);
+      } catch (err) {
+        console.error(err instanceof Error ? err.message : String(err));
+        process.exitCode = 1;
+        return;
+      }
       const store = openExistingStore();
       if (!store) return;
       try {
@@ -126,6 +138,9 @@ program
           dir: opts.dir,
           force: opts.force ?? false,
           lyric: opts.lyric ?? true,
+          ...(ffmpeg ? { ffmpeg } : {}),
+          coverUrlFor: (song) =>
+            song.albumCid ? (store.getAlbum(song.albumCid)?.coverUrl ?? null) : null,
         });
         for (const r of results) {
           if (r.status === "downloaded") console.log(`downloaded  ${r.path}`);
@@ -172,7 +187,8 @@ program
   .option("--port <n>", "listen port", "7878")
   .option("--host <addr>", "listen address", "127.0.0.1")
   .option("--dir <path>", "library directory", "./siren-library")
-  .action((opts: { port: string; host: string; dir: string }) => {
+  .option("--ffmpeg <path>", "ffmpeg binary for FLAC conversion (default: PATH lookup)")
+  .action((opts: { port: string; host: string; dir: string; ffmpeg?: string }) => {
     const store = openExistingStore();
     if (!store) return;
     const port = Number.parseInt(opts.port, 10);
@@ -182,9 +198,24 @@ program
       store.close();
       return;
     }
-    const { app } = buildServer({ store, api: createSirenApi(), dir: opts.dir });
+    let ffmpeg: string | undefined;
+    try {
+      ffmpeg = resolveFfmpeg(opts.ffmpeg);
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : String(err));
+      process.exitCode = 1;
+      store.close();
+      return;
+    }
+    const { app } = buildServer({
+      store,
+      api: createSirenApi(),
+      dir: opts.dir,
+      ...(ffmpeg ? { ffmpeg } : {}),
+    });
     const server = serve({ fetch: app.fetch, port, hostname: opts.host });
     console.log(`dumpsiren console listening at http://${opts.host}:${port}`);
+    console.log(ffmpeg ? `FLAC conversion enabled via ${ffmpeg}` : "ffmpeg not found — downloads fall back to wav + sidecars");
     process.on("SIGINT", () => {
       server.close(() => {
         store.close();
