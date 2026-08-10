@@ -6,7 +6,6 @@
 
 **Blocked by:** 01 — 项目脚手架
 
-**Status:** ready-for-agent
 
 - [x] Running `dumpsiren sync` populates the local database with all Songs and Albums from the live API
 - [x] Re-running sync replaces stale rows — deleted upstream entries disappear, changed fields update

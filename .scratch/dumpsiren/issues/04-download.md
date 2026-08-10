@@ -6,7 +6,6 @@
 
 **Blocked by:** 02 — sync 命令
 
-**Status:** ready-for-agent
 
 - [x] CID, glob, and fuzzy Targets all resolve; an Album Target expands to its full ordered track list
 - [x] Merged plan deduplicates by CID, prints, and requires confirmation unless `-y`

@@ -6,7 +6,6 @@
 
 **Blocked by:** 02 — sync 命令
 
-**Status:** ready-for-agent
 
 - [x] A Chinese substring query matches the containing Song name (trigram, not unicode61 whole-token behavior)
 - [x] Queries also match against artists and Album name, not just Song name

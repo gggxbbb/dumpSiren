@@ -6,7 +6,6 @@
 
 **Blocked by:** 06 — serve API
 
-**Status:** ready-for-agent
 
 - [x] Searching from the page shows ranked results without using the terminal
 - [x] The sync button shows live fetched/total progress until completion

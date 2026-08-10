@@ -6,7 +6,6 @@
 
 **Blocked by:** 02 — sync 命令
 
-**Status:** ready-for-agent
 
 - [x] All three formats emit the same flat library-view rows from fixture data
 - [x] CSV quoting and XML escaping survive names containing commas, quotes, ampersands, and CJK

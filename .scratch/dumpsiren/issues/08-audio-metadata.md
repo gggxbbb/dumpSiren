@@ -10,7 +10,6 @@ All auxiliary work (cover fetch, lyric fetch, metadata sidecar write) is best-ef
 
 **Blocked by:** 04 — download 命令 (sequenced after 06 to avoid concurrent edits to the downloader module)
 
-**Status:** ready-for-agent
 
 - [x] With a (scripted or real) ffmpeg available, a download produces `<Album>/<NN> - <Name>.flac` containing the title/artist/album/track metadata (verify via ffprobe/ffmpeg -i output or by parsing the Vorbis comment block)
 - [x] Lyrics land in the FLAC Vorbis comments when a lyric exists; the cover is attached as a picture

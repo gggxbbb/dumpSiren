@@ -6,7 +6,6 @@
 
 **Blocked by:** 08 — 音频封装与元数据（FLAC 优先）(same module ownership; keep the pipeline changes sequential)
 
-**Status:** done
 
 - [x] An interrupted download leaves `<final>.part` + `<final>.part.json` and nothing at the final path
 - [x] A restarted run resumes from the partial size via Range (verify the outgoing request carries `Range: bytes=N-` and the response is 206) and finalizes correctly

@@ -6,7 +6,6 @@
 
 **Blocked by:** 03 — search 命令, 04 — download 命令, 05 — dump 命令
 
-**Status:** ready-for-agent
 
 - [x] All endpoints work over HTTP against a test instance: search, sync trigger, download, status, dump ×3
 - [x] Sync progress streams to an SSE client as fetched/total events
