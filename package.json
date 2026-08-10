@@ -45,15 +45,13 @@
     "better-sqlite3": "^13.0.3",
     "commander": "^13.1.0",
     "hono": "^4.7.0",
-    "jpeg-js": "^0.4.4",
     "ky": "^1.8.0",
-    "pngjs": "^7.0.0"
+    "sharp": "^0.35.3",
+    "sixel": "^0.16.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.12",
-    "@types/jpeg-js": "^0.3.7",
     "@types/node": "^22.13.0",
-    "@types/pngjs": "^6.0.5",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"
   }

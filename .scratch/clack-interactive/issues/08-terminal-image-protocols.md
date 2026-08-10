@@ -1,6 +1,6 @@
 # 08 — 终端图片:能力检测 + 多协议渲染器(Kitty 优先)
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** 重写 `src/terminal-image.ts` 为「检测 + 多协议适配」架构(spec 冻结契约 + ADR-0006;本票**废止**票 02 的 sixel-only 实现与自研 sixel 编码器——WT 实测渲染成满屏噪点)。
 
@@ -19,8 +19,8 @@
 
 **Blocked by:** 无(修订 02)
 
-- [ ] `ImageRenderer` 三实现符合契约;kitty 序列分块/m 标志/终止符正确;iterm2 OSC 1337 头+base64+BEL;sixel 走 `sixel` 包
-- [ ] 检测矩阵全分支 + 优先级(WezTerm → kitty 而非 sixel;WT_SESSION → sixel)
-- [ ] `renderCoverImage`:无渲染器 → null;fetch 失败/超尺寸 → 抛错;命中渲染器 → 返回对应序列
-- [ ] `coverToSixel` 与手搓编码器彻底移除;grouped-render.ts 调用点已迁移;grep 无残留引用
-- [ ] 测试:检测矩阵 env fixture;kitty/iterm2 序列结构断言;sixel 真实小图端到端(introducer..FINALIZER);renderCoverImage 四分支。只跑本测试文件 + grouped-render 测试 + typecheck
+- [x] `ImageRenderer` 三实现符合契约;kitty 序列分块/m 标志/终止符正确;iterm2 OSC 1337 头+base64+BEL;sixel 走 `sixel` 包
+- [x] 检测矩阵全分支 + 优先级(WezTerm → kitty 而非 sixel;WT_SESSION → sixel)
+- [x] `renderCoverImage`:无渲染器 → null;fetch 失败/超尺寸 → 抛错;命中渲染器 → 返回对应序列
+- [x] `coverToSixel` 与手搓编码器彻底移除;grouped-render.ts 调用点已迁移;grep 无残留引用
+- [x] 测试:检测矩阵 env fixture;kitty/iterm2 序列结构断言;sixel 真实小图端到端(introducer..FINALIZER);renderCoverImage 四分支。只跑本测试文件 + grouped-render 测试 + typecheck

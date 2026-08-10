@@ -1,5 +1,5 @@
 import { groupByAlbum, type AlbumGroup } from "../interactive.js";
-import { coverToSixel } from "../terminal-image.js";
+import { renderCoverImage } from "../terminal-image.js";
 import type { LibraryRow } from "../types.js";
 
 /**
@@ -21,8 +21,8 @@ function formatSongLine(song: LibraryRow): string {
  * cover block from `coverFor` (skipped when it returns null, and never
  * consulted for the Singles group), a `AlbumName — artists` header, then one
  * indented line per song. Groups are separated by a blank line. `coverFor`
- * receives an already-rendered sixel string in production; tests stub it
- * with placeholders.
+ * receives an already-rendered terminal image escape sequence in production;
+ * tests stub it with placeholders.
  */
 export function formatGroupedResults(
   groups: readonly AlbumGroup[],
@@ -51,7 +51,7 @@ export function formatGroupedResults(
 export interface RenderGroupedSearchOptions {
   /** Resolves a song row to its album cover URL (e.g. coverUrlForStore). */
   coverUrlFor: (row: LibraryRow) => string | null;
-  /** Fetch override, forwarded to coverToSixel. */
+  /** Fetch override, forwarded to renderCoverImage. */
   fetchImpl?: typeof fetch;
   /** Sink for the final text block; defaults to console.log. */
   out?: (text: string) => void;
@@ -59,8 +59,9 @@ export interface RenderGroupedSearchOptions {
 
 /**
  * Side-effect shell around {@link formatGroupedResults}: group the rows,
- * fetch each album cover as sixel (a fetch/decode failure silently drops
- * that image), and write the composed block to stdout.
+ * fetch each album cover as a terminal image escape (an unsupported terminal
+ * or a fetch/decode failure silently drops that image), and write the
+ * composed block to stdout.
  */
 export async function renderGroupedSearchResults(
   rows: LibraryRow[],
@@ -72,13 +73,11 @@ export async function renderGroupedSearchResults(
     groups.map(async (group) => {
       if (group.coverUrl === null) return;
       try {
-        covers.set(
-          group.key,
-          await coverToSixel(
-            group.coverUrl,
-            opts.fetchImpl === undefined ? {} : { fetchImpl: opts.fetchImpl },
-          ),
+        const rendered = await renderCoverImage(
+          group.coverUrl,
+          opts.fetchImpl === undefined ? {} : { fetchImpl: opts.fetchImpl },
         );
+        if (rendered !== null) covers.set(group.key, rendered);
       } catch {
         // cover unavailable — render the group without an image
       }
