@@ -1,6 +1,6 @@
 # 01 — 基础设施:依赖/ESM集成/终端状态管理/文案表
 
-**Status:** ready-for-agent
+**Status:** done
 
 **What to build:** 会话应用的底座,spec:`.scratch/interactive-session/spec.md`。
 
@@ -15,8 +15,10 @@
 
 **Blocked by:** 无
 
-- [ ] terminal-kit + @types 安装,ESM interop 冒烟(tsx 或编译后跑通一个 term.clear 调用)
-- [ ] enterSession/exitSession 正确还原终端状态;Ctrl-C 清理路径生效
-- [ ] 非 TTY 进入会话报错退出码 1
-- [ ] strings.ts 全中文文案表(主屏/搜索/下载/确认/警示全覆盖)
-- [ ] typecheck 绿;现有测试套件不受影响
+- [x] terminal-kit + @types 安装,ESM interop 冒烟(tsx 或编译后跑通一个 term.clear 调用)
+- [x] enterSession/exitSession 正确还原终端状态;Ctrl-C 清理路径生效
+- [x] 非 TTY 进入会话报错退出码 1
+- [x] strings.ts 全中文文案表(主屏/搜索/下载/确认/警示全覆盖)
+- [x] typecheck 绿;现有测试套件不受影响
+
+**实施记录:** 交付 `src/session/{terminal.ts, strings.ts, terminal-kit.d.ts, kernel-contracts.ts}`;依赖 terminal-kit@3.1.4 + @types/terminal-kit@2.5.7。pty 冒烟:alt screen `\x1b[?1049h`/`\x1b[?1049l`、光标 `\x1b[?25l`/`\x1b[?25h` 往返正确;SIGINT 触发清理回调并退出 130;非 TTY 抛 `NotTTYError`(文案「需要交互式终端」)退出码 1。内核五签名经 `kernel-contracts.ts` 编译期断言对齐。
