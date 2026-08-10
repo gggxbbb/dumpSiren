@@ -5,3 +5,4 @@ siren-library/
 *.db
 *.db-journal
 .DS_Store
+*.tgz
