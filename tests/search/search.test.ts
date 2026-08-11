@@ -110,6 +110,13 @@ describe("searchCmd", () => {
     expect(hits[0]!.cid).toBe("100");
   });
 
+  it("searchCount reports the total regardless of any limit", () => {
+    expect(store.searchCount("大决战")).toBe(2);
+    expect(store.searchCount("不存在的歌")).toBe(0);
+    expect(store.searchCount("")).toBe(0);
+    expect(store.searchCount("***")).toBe(0);
+  });
+
   it("serializes hits as JSON that round-trips to the same data", () => {
     const hits = store.search("大决战", 10);
     expect(JSON.parse(JSON.stringify(hits))).toEqual(hits);

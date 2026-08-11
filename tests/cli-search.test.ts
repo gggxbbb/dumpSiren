@@ -124,6 +124,17 @@ describe("runSearch", () => {
     expect(err.stripped).toContain(`No songs match "不存在的歌"`);
   });
 
+  it("human mode: truncated by --limit shows 'shown of total' with a hint", async () => {
+    const ui = createUI({ out, err, caps: colorCaps });
+    await runSearch({ query: "大决战", json: false, limit: 1 }, store, ui);
+
+    expect(err.stripped).toContain("1 of 2 results");
+    expect(err.stripped).toContain("--limit");
+    // Only the displayed hit reaches the table.
+    expect(out.stripped).toContain("100");
+    expect(out.stripped).not.toContain("101");
+  });
+
   it("--json: stdout is byte-pure JSON of the hits, err stays silent", async () => {
     const ui = createUI({ out, err, caps: colorCaps });
     await runSearch({ query: "大决战", json: true, limit: 10 }, store, ui);

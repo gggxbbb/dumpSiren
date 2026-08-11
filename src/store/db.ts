@@ -225,6 +225,15 @@ export function openStore(path: string): Store {
       return rows.map((row) => ({ ...toLibraryRow(row), rank: row.rank }));
     },
 
+    searchCount(query: string): number {
+      const match = toMatchQuery(query);
+      if (match === "") return 0;
+      const row = db
+        .prepare(`SELECT COUNT(*) AS n FROM songs_fts WHERE songs_fts MATCH ?`)
+        .get(match) as { n: number };
+      return row.n;
+    },
+
     matchNames(options: {
       pattern: string;
       mode: "glob" | "substring";

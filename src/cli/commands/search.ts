@@ -28,7 +28,13 @@ export async function runSearch(args: SearchArgs, store: Store, ui: UI): Promise
     return;
   }
 
-  ui.muted(`${hits.length} results`);
+  const total = store.searchCount(args.query);
+
+  ui.muted(
+    hits.length < total
+      ? `${hits.length} of ${total} results — use --limit to see more`
+      : `${total} results`,
+  );
   ui.table(
     [
       { header: "CID", align: "left" },

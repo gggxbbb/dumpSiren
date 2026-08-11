@@ -115,6 +115,8 @@ export interface Store {
   getAlbum(cid: string): StoredAlbum | null;
   /** FTS5 trigram search over Song name, artists, and Album name. */
   search(query: string, limit: number): SearchHit[];
+  /** Total matches for the same query without a limit — for "shown of total" display. */
+  searchCount(query: string): number;
   /**
    * Name matching for Target resolution.
    * mode "glob" treats `*`/`?` as wildcards; mode "substring" is a plain
