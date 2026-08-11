@@ -1,20 +1,16 @@
 #!/usr/bin/env node
-import { serve } from "@hono/node-server";
 import { Command } from "commander";
 import { existsSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
-import * as readline from "node:readline/promises";
-import { createSirenApi } from "./siren/api.js";
 import { openStore } from "./store/db.js";
 import type { Store } from "./types.js";
 import { defaultDbPath } from "./store/paths.js";
-import { runSync } from "./sync/sync.js";
-import { formatSearchTable } from "./search/search.js";
-import { resolveTargets } from "./download/resolve.js";
-import { coverUrlForStore, downloadSongs } from "./download/downloader.js";
-import { resolveFfmpeg } from "./download/ffmpeg.js";
-import { dumpLibrary, DUMP_FORMATS, type DumpFormat } from "./dump/dump.js";
-import { buildServer } from "./server/server.js";
+import { createUI, detectCaps, type UI } from "./cli/presentation/index.js";
+import { installHelp } from "./cli/help.js";
+import { runSearch } from "./cli/commands/search.js";
+import { runSyncCommand } from "./cli/commands/sync.js";
+import { runDownload } from "./cli/commands/download.js";
+import { runDump } from "./cli/commands/dump.js";
+import { runServe } from "./cli/commands/serve.js";
 
 const program = new Command();
 
@@ -26,41 +22,34 @@ program
   .version("0.1.0")
   .option("--db <path>", "override the database location");
 
-/** Open the mirror if it exists; otherwise tell the user to sync first. */
-const openExistingStore = (): Store | null => {
-  const { db } = program.opts<{ db?: string }>();
-  const dbPath = db ?? defaultDbPath();
-  if (!existsSync(dbPath)) {
-    console.error(`no local mirror at ${dbPath} — run \`dumpsiren sync\` first`);
+// One ui facade for the whole process: result data → stdout, decoration →
+// stderr; capabilities detected once from the real process streams.
+const ui = createUI({ out: process.stdout, err: process.stderr, caps: detectCaps() });
+
+const dbPath = (): string => program.opts<{ db?: string }>().db ?? defaultDbPath();
+
+/**
+ * Open the mirror if it exists; otherwise tell the user to sync first.
+ * Callers own the returned store's close (except serve, which owns it).
+ */
+const openExistingStore = (ui: UI): Store | null => {
+  const path = dbPath();
+  if (!existsSync(path)) {
+    ui.error(`no local mirror at ${path} — run \`dumpsiren sync\` first`);
     process.exitCode = 1;
     return null;
   }
-  return openStore(dbPath);
+  return openStore(path);
 };
 
 program
   .command("sync")
   .description("fully refresh the local metadata mirror from SIREN")
   .action(async () => {
-    const { db } = program.opts<{ db?: string }>();
-    const dbPath = db ?? defaultDbPath();
-    const store = openStore(dbPath);
-    let songsTotal = 0;
-    let albumsTotal = 0;
+    const path = dbPath();
+    const store = openStore(path);
     try {
-      console.log(`syncing SIREN metadata into ${dbPath}`);
-      await runSync(createSirenApi(), store, (p) => {
-        if (p.phase === "songs") songsTotal = p.total;
-        else albumsTotal = p.total;
-        // in-place progress only on a terminal; pipes get the final summary
-        if (process.stdout.isTTY) process.stdout.write(`\r${p.phase} ${p.fetched}/${p.total}   `);
-      });
-      if (process.stdout.isTTY) process.stdout.write("\n");
-      console.log(`sync complete: ${songsTotal} Songs, ${albumsTotal} Albums`);
-    } catch (err) {
-      if (process.stdout.isTTY) process.stdout.write("\n");
-      console.error(`sync failed: ${err instanceof Error ? err.message : String(err)}`);
-      process.exitCode = 1;
+      await runSyncCommand(store, path, ui);
     } finally {
       store.close();
     }
@@ -72,14 +61,16 @@ program
   .argument("<query>", "search text")
   .option("--json", "emit machine-readable JSON")
   .option("--limit <n>", "cap the number of results", "20")
-  .action((query: string, opts: { json?: boolean; limit: string }) => {
-    const store = openExistingStore();
+  .action(async (query: string, opts: { json?: boolean; limit: string }) => {
+    const store = openExistingStore(ui);
     if (!store) return;
     try {
       const limit = Number.parseInt(opts.limit, 10);
-      const hits = store.search(query, Number.isNaN(limit) ? 20 : limit);
-      if (opts.json) console.log(JSON.stringify(hits, null, 2));
-      else console.log(formatSearchTable(hits));
+      await runSearch(
+        { query, json: opts.json ?? false, limit: Number.isNaN(limit) ? 20 : limit },
+        store,
+        ui,
+      );
     } finally {
       store.close();
     }
@@ -101,53 +92,22 @@ program
       targets: string[],
       opts: { yes?: boolean; dir: string; force?: boolean; lyric?: boolean; ffmpeg?: string; song?: boolean; album?: boolean },
     ) => {
-      // Resolve ffmpeg before any download work: a bogus explicit --ffmpeg
-      // path is a hard error; absence falls back to wav + sidecars (ADR-0004).
-      let ffmpeg: string | undefined;
-      try {
-        ffmpeg = resolveFfmpeg(opts.ffmpeg);
-      } catch (err) {
-        console.error(err instanceof Error ? err.message : String(err));
-        process.exitCode = 1;
-        return;
-      }
-      const store = openExistingStore();
+      const store = openExistingStore(ui);
       if (!store) return;
       try {
-        const scope = opts.song ? "songs" : opts.album ? "albums" : "both";
-        const plan = resolveTargets(store, targets, { scope });
-        for (const error of plan.errors) console.error(error.message);
-        if (plan.songs.length === 0) {
-          console.error("nothing to download");
-          process.exitCode = 1;
-          return;
-        }
-        console.log(`download plan (${plan.songs.length} Songs):`);
-        for (const song of plan.songs)
-          console.log(`  ${song.cid}  ${song.name} — ${song.artists.join(", ")}${song.albumName ? ` (${song.albumName})` : ""}`);
-        if (!opts.yes) {
-          const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-          const answer = await rl.question("Continue? [y/N] ");
-          rl.close();
-          if (answer.trim().toLowerCase() !== "y") {
-            console.log("aborted");
-            return;
-          }
-        }
-        const results = await downloadSongs(plan.songs, {
-          dir: opts.dir,
-          force: opts.force ?? false,
-          lyric: opts.lyric ?? true,
-          ...(ffmpeg ? { ffmpeg } : {}),
-          coverUrlFor: coverUrlForStore(store),
-        });
-        for (const r of results) {
-          if (r.status === "downloaded") console.log(`downloaded  ${r.path}`);
-          else if (r.status === "skipped") console.log(`skipped     ${r.path} (already exists)`);
-          else console.error(`failed      ${r.cid}: ${r.error ?? "unknown error"}`);
-        }
-        const failed = results.filter((r) => r.status === "failed").length;
-        if (failed > 0) process.exitCode = 1;
+        await runDownload(
+          {
+            targets,
+            yes: opts.yes ?? false,
+            dir: opts.dir,
+            force: opts.force ?? false,
+            lyric: opts.lyric ?? true,
+            ...(opts.ffmpeg !== undefined ? { ffmpeg: opts.ffmpeg } : {}),
+            ...(opts.song ? { scope: "song" as const } : opts.album ? { scope: "album" as const } : {}),
+          },
+          store,
+          ui,
+        );
       } finally {
         store.close();
       }
@@ -161,20 +121,18 @@ program
   .option("--out <file>", "write to a file instead of stdout")
   .option("--album <cid>", "restrict to one Album")
   .action(async (opts: { format: string; out?: string; album?: string }) => {
-    if (!(DUMP_FORMATS as readonly string[]).includes(opts.format)) {
-      console.error(`unknown format "${opts.format}" — expected json | csv | xml`);
-      process.exitCode = 1;
-      return;
-    }
-    const store = openExistingStore();
+    const store = openExistingStore(ui);
     if (!store) return;
     try {
-      const output = dumpLibrary(store, {
-        format: opts.format as DumpFormat,
-        ...(opts.album !== undefined ? { albumCid: opts.album } : {}),
-      });
-      if (opts.out) await writeFile(opts.out, output, "utf8");
-      else process.stdout.write(output.endsWith("\n") ? output : `${output}\n`);
+      await runDump(
+        {
+          format: opts.format,
+          ...(opts.out !== undefined ? { out: opts.out } : {}),
+          ...(opts.album !== undefined ? { album: opts.album } : {}),
+        },
+        store,
+        ui,
+      );
     } finally {
       store.close();
     }
@@ -188,39 +146,17 @@ program
   .option("--dir <path>", "library directory", "./siren-library")
   .option("--ffmpeg <path>", "ffmpeg binary for FLAC conversion (default: PATH lookup)")
   .action((opts: { port: string; host: string; dir: string; ffmpeg?: string }) => {
-    const store = openExistingStore();
+    const store = openExistingStore(ui);
     if (!store) return;
-    const port = Number.parseInt(opts.port, 10);
-    if (Number.isNaN(port)) {
-      console.error(`invalid --port "${opts.port}"`);
-      process.exitCode = 1;
-      store.close();
-      return;
-    }
-    let ffmpeg: string | undefined;
-    try {
-      ffmpeg = resolveFfmpeg(opts.ffmpeg);
-    } catch (err) {
-      console.error(err instanceof Error ? err.message : String(err));
-      process.exitCode = 1;
-      store.close();
-      return;
-    }
-    const { app } = buildServer({
+    // Long-running: runServe owns the store (closes on validation failure and
+    // in its SIGINT handler) — no close here.
+    runServe(
+      { port: opts.port, host: opts.host, dir: opts.dir, ...(opts.ffmpeg !== undefined ? { ffmpeg: opts.ffmpeg } : {}) },
       store,
-      api: createSirenApi(),
-      dir: opts.dir,
-      ...(ffmpeg ? { ffmpeg } : {}),
-    });
-    const server = serve({ fetch: app.fetch, port, hostname: opts.host });
-    console.log(`dumpsiren console listening at http://${opts.host}:${port}`);
-    console.log(ffmpeg ? `FLAC conversion enabled via ${ffmpeg}` : "ffmpeg not found — downloads fall back to wav + sidecars");
-    process.on("SIGINT", () => {
-      server.close(() => {
-        store.close();
-        process.exit(0);
-      });
-    });
+      ui,
+    );
   });
+
+installHelp(program, ui);
 
 program.parse();

@@ -1,0 +1,16 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "noEmit": true },
+  "include": [
+    "../src/cli/commands/dump.ts",
+    "../src/cli/commands/serve.ts",
+    "../src/cli/presentation",
+    "../src/dump",
+    "../src/server",
+    "../src/store",
+    "../src/siren",
+    "../src/download",
+    "../src/types.ts",
+    "../tests/cli-dump.test.ts"
+  ]
+}
