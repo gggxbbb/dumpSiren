@@ -53,7 +53,7 @@ export function buildServer(deps: ServerDeps): { app: Hono } {
     if (!q) return c.json({ error: "missing query parameter q" }, 400);
     const parsed = Number.parseInt(c.req.query("limit") ?? "", 10);
     const limit = Number.isNaN(parsed) ? 20 : parsed;
-    return c.json({ hits: deps.store.search(q, limit) });
+    return c.json({ hits: deps.store.search(q, limit), total: deps.store.searchCount(q) });
   });
 
   app.post("/api/sync", (c) => {

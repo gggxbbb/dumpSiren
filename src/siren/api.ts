@@ -9,7 +9,7 @@ import type {
 } from "../types.js";
 
 const BASE_URL = "https://monster-siren.hypergryph.com/api";
-const USER_AGENT = "dumpsiren/0.1.0 (Monster Siren metadata mirror)";
+const USER_AGENT = "dumpsiren/0.2.0 (Monster Siren metadata mirror)";
 
 const client = ky.create({
   prefixUrl: BASE_URL,

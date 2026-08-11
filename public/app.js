@@ -152,7 +152,13 @@ async function runSearch(event) {
   els.searchBtn.disabled = true;
   try {
     const body = await fetchJson(`/api/search?q=${encodeURIComponent(q)}&limit=${SEARCH_LIMIT}`);
-    renderResults(body.hits.slice(0, SEARCH_LIMIT));
+    const hits = body.hits.slice(0, SEARCH_LIMIT);
+    renderResults(hits, {
+      note:
+        body.total > hits.length
+          ? `共 ${body.total} 条结果，显示前 ${hits.length} 条 — 搜索更精确的关键词以缩小范围`
+          : undefined,
+    });
   } catch (err) {
     showError(`搜索失败：${err.message}`);
   } finally {

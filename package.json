@@ -1,6 +1,6 @@
 {
   "name": "@gggxbbb/dumpsiren",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Mirror Monster Siren music metadata locally, search it, and download audio on demand",
   "keywords": [
     "monster-siren",

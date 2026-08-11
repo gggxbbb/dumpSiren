@@ -146,17 +146,19 @@ describe("buildServer", () => {
       const { app } = buildServer({ store, api: mock.api, dir: libDir });
       const res = await app.request("/api/search?q=%E5%A4%A7%E5%86%B3%E6%88%98");
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { hits: { cid: string; name: string }[] };
+      const body = (await res.json()) as { hits: { cid: string; name: string }[]; total: number };
       expect(body.hits).toHaveLength(1);
       expect(body.hits[0]).toMatchObject({ cid: "song-2", name: "毛茸茸大决战！" });
+      expect(body.total).toBe(1);
     });
 
     it("honors the limit parameter", async () => {
       const { app } = buildServer({ store, api: mock.api, dir: libDir });
       const res = await app.request("/api/search?q=MSR&limit=1");
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { hits: unknown[] };
+      const body = (await res.json()) as { hits: unknown[]; total: number };
       expect(body.hits).toHaveLength(1);
+      expect(body.total).toBeGreaterThan(1);
     });
 
     it("400s when q is missing or empty", async () => {
