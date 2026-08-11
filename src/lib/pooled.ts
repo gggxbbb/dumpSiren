@@ -1,7 +1,7 @@
 /**
  * Hand-rolled concurrency pool: at most `limit` workers pull items in order;
  * `onEach` fires after every completed item. Rejects on the first failure.
- * Shared by sync (progress reporting) and the downloader (per-song isolation).
+ * Used by sync (progress reporting); the downloader is sequential (ADR-0005).
  */
 export async function pooled<T, R>(
   items: readonly T[],

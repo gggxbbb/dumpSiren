@@ -78,13 +78,34 @@ function writeControl(partPath: string, control: PartControl): void {
   }
 }
 
-async function streamBody(response: Response, path: string, append: boolean): Promise<void> {
+/**
+ * Stream the response body to disk, reporting cumulative on-disk bytes via
+ * onBytes after every chunk. `received` starts at startAt (the bytes already
+ * on disk when resuming) so it is always the file's total landed byte count,
+ * monotonically increasing. totalBytes is the payload's total length when
+ * known, null otherwise.
+ */
+async function streamBody(
+  response: Response,
+  path: string,
+  append: boolean,
+  onBytes?: ((received: number, totalBytes: number | null) => void) | undefined,
+  startAt = 0,
+  totalBytes: number | null = null,
+): Promise<void> {
   if (!response.body) throw new Error("empty response body");
   mkdirSync(dirname(path), { recursive: true });
-  await pipeline(
-    Readable.fromWeb(response.body as WebReadableStream),
-    createWriteStream(path, { flags: append ? "a" : "w" }),
-  );
+  let received = startAt;
+  const source = Readable.fromWeb(response.body as WebReadableStream);
+  const counted = async function* (): AsyncGenerator<Buffer | Uint8Array> {
+    for await (const chunk of source) {
+      const bytes = chunk as Buffer;
+      received += bytes.byteLength;
+      onBytes?.(received, totalBytes);
+      yield bytes;
+    }
+  };
+  await pipeline(counted(), createWriteStream(path, { flags: append ? "a" : "w" }));
 }
 
 /**
@@ -100,11 +121,18 @@ async function streamBody(response: Response, path: string, append: boolean): Pr
  * Resolves once partPath holds the complete payload (the pair is left in
  * place for the caller to finalize). Throws on fetch/stream/HTTP failure —
  * the partial .part and its control file stay on disk for the next run.
+ *
+ * `onBytes` (optional) fires after every written chunk with the cumulative
+ * landed byte count of the file (resume starts from the existing part size)
+ * and the payload's total length from Content-Length/Content-Range — null
+ * when unknown. No byte events fire when nothing is downloaded (complete
+ * pair, 416) — the downloader never fakes progress.
  */
 export async function downloadToPart(
   sourceUrl: string,
   partPath: string,
   fetchImpl: typeof fetch,
+  onBytes?: ((received: number, totalBytes: number | null) => void) | undefined,
 ): Promise<void> {
   const control = readControl(controlPathFor(partPath));
   const partSize = existsSync(partPath) ? statSync(partPath).size : 0;
@@ -122,13 +150,13 @@ export async function downloadToPart(
   if (range !== null) {
     if (response.status === 206) {
       const recordedSize = control?.size ?? null;
-      const total = contentRangeTotalOf(response);
-      if (recordedSize !== null && total !== null && total !== recordedSize) {
+      const rangeTotal = contentRangeTotalOf(response);
+      if (recordedSize !== null && rangeTotal !== null && rangeTotal !== recordedSize) {
         // The resource changed under us — the partial bytes are worthless.
         discardPart(partPath);
-        return downloadToPart(sourceUrl, partPath, fetchImpl);
+        return downloadToPart(sourceUrl, partPath, fetchImpl, onBytes);
       }
-      await streamBody(response, partPath, true);
+      await streamBody(response, partPath, true, onBytes, partSize, rangeTotal ?? recordedSize);
       return;
     }
     if (response.status === 416) return; // range starts past EOF: part is already complete
@@ -137,6 +165,7 @@ export async function downloadToPart(
   } else if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
-  writeControl(partPath, { url: sourceUrl, size: contentLengthOf(response) });
-  await streamBody(response, partPath, false);
+  const total = contentLengthOf(response);
+  writeControl(partPath, { url: sourceUrl, size: total });
+  await streamBody(response, partPath, false, onBytes, 0, total);
 }

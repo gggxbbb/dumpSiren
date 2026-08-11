@@ -196,7 +196,6 @@ describe("download pipeline (ADR-0004)", () => {
         ffmpeg: "/fake/ffmpeg",
         fetchImpl,
         spawnImpl,
-        concurrency: 1,
       });
       expect(results[0]!.status).toBe("failed");
       expect(results[0]!.cid).toBe("100");

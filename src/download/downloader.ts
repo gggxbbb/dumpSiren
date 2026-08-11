@@ -5,7 +5,6 @@ import { dirname, extname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
-import { pooled } from "../lib/pooled.js";
 import type { LibraryRow, Store } from "../types.js";
 import { controlPathFor, downloadToPart } from "./part.js";
 
@@ -35,13 +34,29 @@ export interface SpawnResult {
  */
 export type SpawnImpl = (command: string, args: readonly string[]) => Promise<SpawnResult>;
 
+/**
+ * Optional lifecycle hooks for downloadSongs (ADR-0005). Every callback is
+ * optional; absent hooks are no-ops. Order per Song: onSongStart →
+ * onProgress×N → onSongDone; skipped and failed Songs fire onSongDone too.
+ */
+export interface DownloadEvents {
+  onSongStart?(song: LibraryRow, index: number, total: number): void;
+  /** Byte-level; received includes the resumed .part prefix. totalBytes null when unknown. */
+  onProgress?(song: LibraryRow, received: number, totalBytes: number | null): void;
+  onSongDone?(result: DownloadResult, index: number, total: number): void;
+}
+
 /** Options accepted by downloadSongs. */
 export interface DownloadOptions {
   dir: string;
   force?: boolean;
   lyric?: boolean;
   fetchImpl?: typeof fetch;
-  concurrency?: number;
+  /**
+   * Lifecycle hooks (start/progress/done) for the presentation layer.
+   * Purely observational — download behavior is unchanged.
+   */
+  events?: DownloadEvents;
   /**
    * Explicit ffmpeg binary path. Set → FLAC conversion path; unset →
    * bit-identical wav + sidecar fallback. The downloader never resolves
@@ -55,8 +70,6 @@ export interface DownloadOptions {
   coverUrlFor?: (song: LibraryRow) => string | null;
   spawnImpl?: SpawnImpl;
 }
-
-const DEFAULT_CONCURRENCY = 4;
 
 function sanitize(name: string): string {
   return name.replace(/[\\/:*?"<>|]/g, "_");
@@ -222,6 +235,7 @@ async function downloadOneFlac(
   opts: DownloadOptions & { ffmpeg: string },
   fetchImpl: typeof fetch,
   coverFor: (song: LibraryRow, albumDir: string) => Promise<string | null>,
+  onBytes?: ((received: number, totalBytes: number | null) => void) | undefined,
 ): Promise<DownloadResult> {
   const path = targetPath(song, opts.dir, "flac");
   if (!song.sourceUrl) {
@@ -238,7 +252,7 @@ async function downloadOneFlac(
   // skips the fetch entirely and goes straight to conversion.
   const partPath = `${wavPath}.part`;
   try {
-    await downloadToPart(song.sourceUrl, partPath, fetchImpl);
+    await downloadToPart(song.sourceUrl, partPath, fetchImpl, onBytes);
   } catch (err) {
     // the partial .part + control file stay on disk for the next run
     return { cid: song.cid, path, status: "failed", error: err instanceof Error ? err.message : String(err) };
@@ -282,6 +296,7 @@ async function downloadOneWav(
   opts: DownloadOptions,
   fetchImpl: typeof fetch,
   coverFor: (song: LibraryRow, albumDir: string) => Promise<string | null>,
+  onBytes?: ((received: number, totalBytes: number | null) => void) | undefined,
 ): Promise<DownloadResult> {
   const path = targetPath(song, opts.dir);
   if (!song.sourceUrl) {
@@ -299,7 +314,7 @@ async function downloadOneWav(
     // mid-stream failure leaves .part + control for the next run and
     // nothing at the final path.
     const partPath = `${path}.part`;
-    await downloadToPart(song.sourceUrl, partPath, fetchImpl);
+    await downloadToPart(song.sourceUrl, partPath, fetchImpl, onBytes);
     renameSync(partPath, path);
     rmSync(controlPathFor(partPath), { force: true });
   } catch (err) {
@@ -318,9 +333,15 @@ async function downloadOneWav(
 }
 
 /**
- * Download Songs to disk through a hand-rolled concurrency pool (default 4,
- * same pattern as src/sync.ts). Existing files are skipped unless `force`;
- * per-Song failures are reported and never abort the remaining downloads.
+ * Download Songs to disk sequentially (ADR-0005 — the concurrency pool was
+ * removed from the download path; sync keeps using `pooled`). Existing files
+ * are skipped unless `force`; per-Song failures are reported and never abort
+ * the remaining downloads.
+ *
+ * `opts.events` hooks observe the run: onSongStart before each Song,
+ * onProgress for every written chunk (byte-level, resume-aware, never faked
+ * during the ffmpeg conversion wait), onSongDone after each Song including
+ * skipped/failed.
  *
  * FLAC-preferred (ADR-0004): with `opts.ffmpeg` set, each Song's wav is
  * converted to FLAC with ffmpeg-written Vorbis comments and the Album cover
@@ -332,8 +353,9 @@ export async function downloadSongs(
   opts: DownloadOptions,
 ): Promise<DownloadResult[]> {
   const fetchImpl = opts.fetchImpl ?? fetch;
-  const limit = Math.max(1, opts.concurrency ?? DEFAULT_CONCURRENCY);
-  // One cover fetch per Album across the whole batch, even under concurrency.
+  const events = opts.events;
+  const onProgress = events?.onProgress;
+  // One cover fetch per Album across the whole batch.
   const coverInflight = new Map<string, Promise<string | null>>();
   const coverFor = (song: LibraryRow, albumDir: string): Promise<string | null> => {
     const key = song.albumCid ?? albumDir;
@@ -343,10 +365,18 @@ export async function downloadSongs(
     coverInflight.set(key, pending);
     return pending;
   };
-  const results = await pooled(songs, limit, (song) =>
-    opts.ffmpeg
-      ? downloadOneFlac(song, { ...opts, ffmpeg: opts.ffmpeg }, fetchImpl, coverFor)
-      : downloadOneWav(song, opts, fetchImpl, coverFor),
-  );
+  const results: DownloadResult[] = [];
+  for (let index = 0; index < songs.length; index++) {
+    const song = songs[index]!;
+    events?.onSongStart?.(song, index, songs.length);
+    const onBytes = onProgress
+      ? (received: number, totalBytes: number | null) => onProgress(song, received, totalBytes)
+      : undefined;
+    const result = opts.ffmpeg
+      ? await downloadOneFlac(song, { ...opts, ffmpeg: opts.ffmpeg }, fetchImpl, coverFor, onBytes)
+      : await downloadOneWav(song, opts, fetchImpl, coverFor, onBytes);
+    results.push(result);
+    events?.onSongDone?.(result, index, songs.length);
+  }
   return results;
 }
