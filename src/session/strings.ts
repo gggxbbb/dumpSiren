@@ -202,6 +202,20 @@ export const STRINGS = {
     ffmpegNo: "取消",
   },
 
+  /** 启动网页控制台(serve 会话动作,票 07)。 */
+  serve: {
+    /** 启动成功后打印的 URL 行。 */
+    url: (url: string): string => `网页控制台已启动:${url} (Ctrl-C 停止)`,
+    /** ffmpeg 可用时的提示。 */
+    ffmpegNote: (ffmpeg: string): string => `FLAC 转换已启用(${ffmpeg})`,
+    /** 无 ffmpeg 时的提示。 */
+    noFfmpegNote: "未检测到 ffmpeg,下载产物为 wav + sidecar",
+    /** 端口被占用时的报错。 */
+    portBusy: (port: number): string => `端口 ${port} 已被占用,无法启动网页控制台`,
+    /** 启动失败(端口以外的错误)。 */
+    startFailed: (reason: string): string => `网页控制台启动失败:${reason}`,
+  },
+
   /** 常驻警示条。 */
   warning: {
     /** 无 ffmpeg 时下载面板顶部常驻警示。 */

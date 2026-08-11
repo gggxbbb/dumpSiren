@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openStore } from "../../src/store/db.js";
-import { formatSearchTable } from "../../src/search/search.js";
 import type { AlbumDetail, Snapshot, SongDetail, Store } from "../../src/types.js";
 
 // Fixture design notes:
@@ -114,44 +113,5 @@ describe("searchCmd", () => {
   it("serializes hits as JSON that round-trips to the same data", () => {
     const hits = store.search("大决战", 10);
     expect(JSON.parse(JSON.stringify(hits))).toEqual(hits);
-  });
-
-  describe("formatSearchTable", () => {
-    it("renders an aligned table with CID / Name / Artists / Album columns", () => {
-      const hits = store.search("大决战", 10);
-      const table = formatSearchTable(hits);
-      const lines = table.split("\n");
-
-      const header = lines[0]!;
-      expect(header).toContain("CID");
-      expect(header).toContain("Name");
-      expect(header).toContain("Artists");
-      expect(header).toContain("Album");
-      expect(lines).toHaveLength(3); // header + 2 hits
-
-      // Columns are aligned: every row starts each field at the same offset.
-      for (const line of lines.slice(1)) {
-        expect(line.indexOf("Artists") === -1).toBe(true); // no header bleed
-        expect(line.slice(0, header.indexOf("Name")).trimEnd()).toMatch(/^\d+$/);
-        expect(line.slice(header.indexOf("Album")).trim()).toMatch(/^(-|Fluffy OST)$/);
-      }
-
-      const tightRow = lines.find((l) => l.startsWith("100"))!;
-      expect(tightRow).toContain("大决战终章");
-      expect(tightRow).toContain("MSR");
-      expect(tightRow).toContain("-"); // no Album
-
-      const looseRow = lines.find((l) => l.startsWith("101"))!;
-      expect(looseRow).toContain("毛茸茸大决战！");
-      expect(looseRow).toContain("塞壬唱片-MSR, Obadiah Brown-Beach");
-      expect(looseRow).toContain("Fluffy OST");
-    });
-
-    it("renders '-' for a hit with no Album", () => {
-      const hits = store.search("大决战", 10);
-      const tight = hits.find((h) => h.cid === "100")!;
-      expect(tight.albumName).toBeNull();
-      expect(formatSearchTable([tight])).toContain("-");
-    });
   });
 });

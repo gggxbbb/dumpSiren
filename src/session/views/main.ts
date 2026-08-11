@@ -20,6 +20,7 @@
  */
 import type { SirenApi, Store, SyncProgress } from "../../types.js";
 import { runSync } from "../../sync/sync.js";
+import type { DetailPanel } from "../components/detail.js";
 import { term } from "../terminal.js";
 import { STRINGS } from "../strings.js";
 
@@ -96,13 +97,11 @@ export interface GridInstance {
 
 /** 主屏发往 app 层的路由/退出回调(视图切换保持薄回调)。 */
 export interface MainScreenRoutes {
-  /** 打开搜索视图(05 落位,当前为占位屏)。 */
+  /** 打开搜索视图(07 落位:app 层挂载搜索视图)。 */
   openSearch(): void;
-  /** 打开批量下载视图(06 落位,当前为占位屏)。 */
+  /** 打开批量下载视图(07 落位)。 */
   openBatchDownload(): void;
-  /** 打开下载进度面板(06 落位,当前为占位屏)。 */
-  openProgressPanel(): void;
-  /** 启动网页控制台(07 落位,当前为占位屏)。 */
+  /** 启动网页控制台(07 落位:主屏确认后由 app 层退出会话并启动服务)。 */
   openServe(): void;
   /** 用户确认退出后调用(app 层执行 exitSession)。 */
   quit(): void;
@@ -119,12 +118,24 @@ export interface MainScreenDeps {
 export interface MainScreen {
   /** 全量重绘(进入主屏 / resize)。 */
   render(): void;
-  /** 处理主屏按键;未消费的按键忽略。 */
+  /**
+   * 处理主屏按键(操作栏快捷键 + 退出/启动控制台确认);组件(网格/详情)
+   * 的按键由组件自身监听器处理,主屏只消费组件不消费的键。
+   */
   handleKey(key: string): void;
   /** 终端 resize 后重排重绘。 */
   handleResize(): void;
   /** 挂载/替换/卸载专辑网格组件(03 落位)。 */
   mountGrid(grid: GridInstance | null): void;
+  /** 挂载/替换/卸载右栏详情面板(07 接线;详情打开时接管输入)。 */
+  mountDetail(detail: DetailPanel | null): void;
+  /**
+   * 组件 Esc 统一出口(网格 onExit):取消确认 → 取消同步进度显示 → 退出确认。
+   * 单次 Esc 只触发一个动作。
+   */
+  requestEscape(): void;
+  /** 确认态(退出 / 启动网页控制台)显示中:组件按键让位。 */
+  isConfirming(): boolean;
   /** 释放资源(退出会话时由 app 层调用)。 */
   destroy(): void;
 }
@@ -171,7 +182,10 @@ export function createMainScreen(deps: MainScreenDeps): MainScreen {
     error: null,
   };
   let grid: GridInstance | null = null;
+  let detail: DetailPanel | null = null;
   let confirmQuit = false;
+  /** 启动网页控制台确认态(07)。 */
+  let confirmServe = false;
   let destroyed = false;
 
   /** 状态条左侧文本(纯文本,不含 markup)。 */
@@ -213,6 +227,7 @@ export function createMainScreen(deps: MainScreenDeps): MainScreen {
     renderMiddle();
     renderActionBar();
     renderHintLine();
+    if (confirmServe) renderServeConfirm();
   }
 
   /** 状态条行:确认退出时显示退出确认,否则显示库状态/同步进度 + 视图标题。 */
@@ -260,7 +275,12 @@ export function createMainScreen(deps: MainScreenDeps): MainScreen {
     } else {
       term.moveTo(3, layout.middleTop + 1).dim(STRINGS.main.gridPlaceholder);
     }
-    term.moveTo(layout.detailLeft + 2, layout.middleTop + 1).dim(STRINGS.main.detailPlaceholder);
+    if (detail !== null) {
+      // 07 接线:详情面板在右栏内区自绘(区域见 MainLayout 注释)
+      detail.render();
+    } else {
+      term.moveTo(layout.detailLeft + 2, layout.middleTop + 1).dim(STRINGS.main.detailPlaceholder);
+    }
   }
 
   /** 画一个带标题的矩形边框(坐标含边界)。 */
@@ -273,6 +293,34 @@ export function createMainScreen(deps: MainScreenDeps): MainScreen {
       term.moveTo(x2, y)("│");
     }
     term.moveTo(x1, y2)(`└${"─".repeat(Math.max(0, x2 - x1 - 1))}┘`);
+  }
+
+  /** 按显示宽度换行(截断不劈开宽字符),最多 20 行。 */
+  function wrapBody(text: string, maxWidth: number): string[] {
+    const lines: string[] = [];
+    let rest = text;
+    while (rest.length > 0 && lines.length < 20) {
+      const fit = truncateToWidth(rest, maxWidth);
+      if (fit === "") break;
+      lines.push(fit);
+      rest = rest.slice(fit.length);
+    }
+    return lines;
+  }
+
+  /** 启动网页控制台确认(居中对话框,与下载 ffmpeg 门槛同款样式)。 */
+  function renderServeConfirm(): void {
+    const boxW = Math.min(layout.width - 4, 56);
+    const boxH = 6;
+    const x1 = Math.max(1, Math.floor((layout.width - boxW) / 2));
+    const y1 = Math.max(1, Math.floor((layout.height - boxH) / 2));
+    drawBox(x1, y1, x1 + boxW - 1, y1 + boxH - 1, STRINGS.confirm.serveTitle);
+    const bodyLines = wrapBody(STRINGS.confirm.serveBody, boxW - 4);
+    for (let i = 0; i < Math.min(bodyLines.length, boxH - 3); i++) {
+      term.moveTo(x1 + 2, y1 + 1 + i).eraseLine()(`^K${bodyLines[i]}`);
+    }
+    const prompt = `[Y] ${STRINGS.confirm.serveYes} · [N] ${STRINGS.confirm.serveNo}`;
+    term.moveTo(x1 + 2, y1 + boxH - 2).eraseLine()(`^+^W${prompt}`);
   }
 
   /** 底部操作栏(灰底高亮,快捷键内联)。 */
@@ -298,30 +346,39 @@ export function createMainScreen(deps: MainScreenDeps): MainScreen {
     term(`^K${fit}`);
   }
 
-  /** 主屏按键。退出确认态只认 y/n/Esc;Ctrl-C 由 app.ts 在分发前截走。 */
+  /** 主屏按键:操作栏快捷键 + 退出/启动控制台确认。Ctrl-C 由 app.ts 在分发前截走。
+   *
+   * 07 仲裁:组件(网格/详情)在 focus 后自带 key 监听,与主屏分发并存;这里只
+   * 消费组件不消费的键 —— S/F/D/W/Q 与确认态 y/n。Esc 一律让给组件:网格 Esc
+   * → requestEscape(取消确认 / 取消同步显示 / 退出确认),详情 Esc → 关闭详情。
+   * 单次 Esc 只触发一次动作由此保证。
+   */
   function handleKey(key: string): void {
     if (confirmQuit) {
       if (key === "y" || key === "Y") {
         confirmQuit = false;
         routes.quit();
-      } else if (key === "n" || key === "N" || key === "ESCAPE") {
+      } else if (key === "n" || key === "N") {
         confirmQuit = false;
         renderStatusBar();
       }
+      // Esc 由组件 → requestEscape 取消确认(与 n/N 同一出口)
       return;
     }
+    if (confirmServe) {
+      if (key === "y" || key === "Y" || key === "ENTER" || key === "KP_ENTER") {
+        confirmServe = false;
+        routes.openServe();
+      } else if (key === "n" || key === "N") {
+        confirmServe = false;
+        render();
+      }
+      // Esc 由组件 → requestEscape 取消确认
+      return;
+    }
+    // 详情面板打开时详情持有输入焦点,操作栏快捷键让位
+    if (detail !== null) return;
     switch (key) {
-      case "ESCAPE":
-        if (sync.running) {
-          // 取消进度显示:后台同步继续(内核 runSync 不可中止),完成后照常刷新
-          sync.watching = false;
-          renderStatusBar();
-          renderHintLine();
-        } else {
-          confirmQuit = true;
-          renderStatusBar();
-        }
-        return;
       case "s":
       case "S":
         if (!sync.running) startSync();
@@ -336,7 +393,8 @@ export function createMainScreen(deps: MainScreenDeps): MainScreen {
         return;
       case "w":
       case "W":
-        routes.openServe();
+        confirmServe = true;
+        render();
         return;
       case "q":
       case "Q":
@@ -346,6 +404,34 @@ export function createMainScreen(deps: MainScreenDeps): MainScreen {
       default:
         return;
     }
+  }
+
+  /** 组件 Esc 统一出口(网格 onExit):取消确认 → 取消同步显示 → 退出确认。 */
+  function requestEscape(): void {
+    if (confirmServe) {
+      confirmServe = false;
+      render();
+      return;
+    }
+    if (confirmQuit) {
+      confirmQuit = false;
+      renderStatusBar();
+      return;
+    }
+    if (sync.running) {
+      // 取消进度显示:后台同步继续(内核 runSync 不可中止),完成后照常刷新
+      sync.watching = false;
+      renderStatusBar();
+      renderHintLine();
+      return;
+    }
+    confirmQuit = true;
+    renderStatusBar();
+  }
+
+  /** 确认态(退出 / 启动网页控制台)显示中:组件的回车/选择让位。 */
+  function isConfirming(): boolean {
+    return confirmQuit || confirmServe;
   }
 
   /** 操作栏「同步」:后台运行,进度画在状态条,不阻塞主循环。 */
@@ -411,12 +497,23 @@ export function createMainScreen(deps: MainScreenDeps): MainScreen {
     render();
   }
 
+  /** 挂载/替换/卸载右栏详情面板(07 接线,见 DetailPanel)。 */
+  function mountDetail(next: DetailPanel | null): void {
+    if (detail === next) return;
+    detail?.destroy();
+    detail = next;
+    if (detail !== null) detail.focus();
+    render();
+  }
+
   function destroy(): void {
     if (destroyed) return;
     destroyed = true;
     grid?.destroy();
     grid = null;
+    detail?.destroy();
+    detail = null;
   }
 
-  return { render, handleKey, handleResize, mountGrid, destroy };
+  return { render, handleKey, handleResize, mountGrid, mountDetail, requestEscape, isConfirming, destroy };
 }
