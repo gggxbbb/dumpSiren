@@ -6,3 +6,4 @@ siren-library/
 *.db-journal
 .DS_Store
 *.tgz
+scratch/build/

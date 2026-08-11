@@ -295,15 +295,20 @@ export function createMainScreen(deps: MainScreenDeps): MainScreen {
     term.moveTo(x1, y2)(`└${"─".repeat(Math.max(0, x2 - x1 - 1))}┘`);
   }
 
-  /** 按显示宽度换行(截断不劈开宽字符),最多 20 行。 */
+  /** 按显示宽度换行(截断不劈开宽字符;优先在空格处断行,避免长 token 被从中间切断),最多 20 行。 */
   function wrapBody(text: string, maxWidth: number): string[] {
     const lines: string[] = [];
     let rest = text;
     while (rest.length > 0 && lines.length < 20) {
-      const fit = truncateToWidth(rest, maxWidth);
-      if (fit === "") break;
+      // 优先取一个完整 token 组:在最后一个可断空格处切,而不是硬切宽度。
+      const full = truncateToWidth(rest, maxWidth);
+      if (full === "") break;
+      const lastSpace = full.lastIndexOf(" ");
+      const candidate = lastSpace > 0 ? full.slice(0, lastSpace) : full;
+      const fit = candidate.length > 0 ? candidate : full;
       lines.push(fit);
       rest = rest.slice(fit.length);
+      if (rest.startsWith(" ")) rest = rest.slice(1);
     }
     return lines;
   }
