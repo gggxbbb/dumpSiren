@@ -304,4 +304,17 @@ describe("runDownload", () => {
     expect(calls).toEqual([]);
     expect(process.exitCode).toBe(1);
   });
+
+  it("warns about the wav + sidecar consequence when ffmpeg is unavailable", async () => {
+    // PATH is emptied in beforeEach, so resolveFfmpeg falls back to wav mode.
+    const { fetchImpl } = scriptedFetch({});
+    vi.stubGlobal("fetch", fetchImpl);
+    const ui = createUI({ out, err, caps: nonInteractive });
+
+    await runDownload({ ...bothSongs, dir: libDir }, store, ui);
+
+    expect(err.stripped).toContain("ffmpeg not found");
+    expect(err.stripped).toContain("wav + sidecar metadata");
+    expect(err.stripped).toContain("no FLAC conversion");
+  });
 });

@@ -71,6 +71,12 @@ export async function runDownload(args: DownloadArgs, store: Store, ui: UI): Pro
     { target: "err" },
   );
 
+  if (ffmpeg === undefined) {
+    ui.warning(
+      "ffmpeg not found — downloads will be stored as wav + sidecar metadata (no FLAC conversion)",
+    );
+  }
+
   if (!args.yes) {
     if (!ui.caps.prompts) {
       ui.error("non-interactive terminal — pass --yes to confirm the plan");
