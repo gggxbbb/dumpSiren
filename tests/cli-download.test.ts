@@ -82,6 +82,7 @@ const bothSongs: DownloadArgs = {
   yes: true,
   dir: "",
   force: false,
+  all: false,
   lyric: true,
 };
 
@@ -434,5 +435,69 @@ describe("runDownload", () => {
     expect(text).toContain("differ from the source wav");
     // conversion landed the .flac artifact (not the wav)
     expect(readFileSync(join(libDir, "_singles", "Lone Trail.flac"), "utf8")).toBe("FAKEFLAC");
+  });
+
+  it("--all: plans and downloads every Song not yet on disk, ignoring targets", async () => {
+    // song 101 already on disk → only 102 is fetched
+    mkdirSync(join(libDir, "_singles"), { recursive: true });
+    writeFileSync(join(libDir, "_singles", "Lone Trail.wav"), "OLD");
+    const { fetchImpl } = scriptedFetch({
+      "https://cdn.example.com/audio/s102.wav": ok("AUDIO2"),
+    });
+    vi.stubGlobal("fetch", fetchImpl);
+    const ui = createUI({ out, err, caps: nonInteractive });
+
+    await runDownload({ ...bothSongs, targets: [], all: true, dir: libDir }, store, ui);
+
+    const text = err.stripped;
+    expect(text).toContain("1 songs selected");
+    expect(text).toContain("Need to download 6 B (1 song)");
+    expect(text).toMatch(/Download complete · 1 songs · 6 B · \d+\.\d+s/);
+    expect(readFileSync(join(libDir, "_singles", "Sparkling Justice.wav"), "utf8")).toBe("AUDIO2");
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it("--all with explicit targets is a hard error, nothing fetched", async () => {
+    const { fetchImpl, calls } = scriptedFetch({});
+    vi.stubGlobal("fetch", fetchImpl);
+    const ui = createUI({ out, err, caps: nonInteractive });
+
+    await runDownload({ ...bothSongs, all: true, dir: libDir }, store, ui);
+
+    expect(err.stripped).toContain("--all cannot be combined with song targets");
+    expect(calls).toEqual([]);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("everything already on disk: says so, exits 0, downloads nothing", async () => {
+    mkdirSync(join(libDir, "_singles"), { recursive: true });
+    writeFileSync(join(libDir, "_singles", "Lone Trail.wav"), "OLD1");
+    writeFileSync(join(libDir, "_singles", "Sparkling Justice.wav"), "OLD2");
+    const { fetchImpl, calls } = scriptedFetch({});
+    vi.stubGlobal("fetch", fetchImpl);
+    const ui = createUI({ out, err, caps: nonInteractive });
+
+    await runDownload({ ...bothSongs, dir: libDir }, store, ui);
+
+    const text = err.stripped;
+    expect(text).toContain("Nothing to download — all 2 songs already on disk");
+    expect(calls).toEqual([]); // no fetch: the run was skipped entirely
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it("--all with every Song already on disk: graceful no-op, exit 0", async () => {
+    mkdirSync(join(libDir, "_singles"), { recursive: true });
+    writeFileSync(join(libDir, "_singles", "Lone Trail.wav"), "OLD1");
+    writeFileSync(join(libDir, "_singles", "Sparkling Justice.wav"), "OLD2");
+    const { fetchImpl, calls } = scriptedFetch({});
+    vi.stubGlobal("fetch", fetchImpl);
+    const ui = createUI({ out, err, caps: nonInteractive });
+
+    await runDownload({ ...bothSongs, targets: [], all: true, dir: libDir }, store, ui);
+
+    const text = err.stripped;
+    expect(text).toContain("Nothing to download — all 2 songs already on disk");
+    expect(calls).toEqual([]);
+    expect(process.exitCode).toBeUndefined();
   });
 });

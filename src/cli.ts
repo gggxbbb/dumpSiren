@@ -9,6 +9,8 @@ import { installHelp } from "./cli/help.js";
 import { runSearch } from "./cli/commands/search.js";
 import { runSyncCommand } from "./cli/commands/sync.js";
 import { runDownload } from "./cli/commands/download.js";
+import { runStatus } from "./cli/commands/status.js";
+import { runVerify } from "./cli/commands/verify.js";
 import { runDump } from "./cli/commands/dump.js";
 import { runServe } from "./cli/commands/serve.js";
 
@@ -79,8 +81,9 @@ program
 program
   .command("download")
   .description("download Songs by CID, glob, or fuzzy name (apt-style)")
-  .argument("<target...>", "one or more Targets")
+  .argument("[target...]", "one or more Targets (omit with --all)")
   .option("-y, --yes", "skip the plan confirmation")
+  .option("--all", "download every Song not yet on disk (omit targets)")
   .option("--dir <path>", "library directory", "./siren-library")
   .option("--force", "re-download existing files")
   .option("--no-lyric", "skip .lrc sidecars")
@@ -90,7 +93,7 @@ program
   .action(
     async (
       targets: string[],
-      opts: { yes?: boolean; dir: string; force?: boolean; lyric?: boolean; ffmpeg?: string; song?: boolean; album?: boolean },
+      opts: { yes?: boolean; all?: boolean; dir: string; force?: boolean; lyric?: boolean; ffmpeg?: string; song?: boolean; album?: boolean },
     ) => {
       const store = openExistingStore(ui);
       if (!store) return;
@@ -99,6 +102,7 @@ program
           {
             targets,
             yes: opts.yes ?? false,
+            all: opts.all ?? false,
             dir: opts.dir,
             force: opts.force ?? false,
             lyric: opts.lyric ?? true,
@@ -113,6 +117,34 @@ program
       }
     },
   );
+
+program
+  .command("status")
+  .description("show download progress and disk usage vs the mirror")
+  .option("--dir <path>", "library directory", "./siren-library")
+  .action(async (opts: { dir: string }) => {
+    const store = openExistingStore(ui);
+    if (!store) return;
+    try {
+      await runStatus({ dir: opts.dir }, store, ui);
+    } finally {
+      store.close();
+    }
+  });
+
+program
+  .command("verify")
+  .description("check downloaded files against their recorded sizes")
+  .option("--dir <path>", "library directory", "./siren-library")
+  .action(async (opts: { dir: string }) => {
+    const store = openExistingStore(ui);
+    if (!store) return;
+    try {
+      await runVerify({ dir: opts.dir }, store, ui);
+    } finally {
+      store.close();
+    }
+  });
 
 program
   .command("dump")

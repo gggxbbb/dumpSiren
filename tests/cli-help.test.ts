@@ -36,8 +36,21 @@ const buildProgram = (): Command => {
   program
     .command("download")
     .description("download Songs by CID, glob, or fuzzy name (apt-style)")
-    .argument("<target...>", "one or more Targets")
+    .argument("[target...]", "one or more Targets (omit with --all)")
     .option("-y, --yes", "skip the plan confirmation")
+    .option("--all", "download every Song not yet on disk (omit targets)")
+    .action(() => {});
+
+  program
+    .command("status")
+    .description("show download progress and disk usage vs the mirror")
+    .option("--dir <path>", "library directory", "./siren-library")
+    .action(() => {});
+
+  program
+    .command("verify")
+    .description("check downloaded files against their recorded sizes")
+    .option("--dir <path>", "library directory", "./siren-library")
     .action(() => {});
 
   program
@@ -93,6 +106,8 @@ describe("installHelp — 顶层 help", () => {
       ["sync", "fully refresh the local metadata mirror from SIREN"],
       ["search", "search Songs by name, artists, or Album name"],
       ["download", "download Songs by CID, glob, or fuzzy name (apt-style)"],
+      ["status", "show download progress and disk usage vs the mirror"],
+      ["verify", "check downloaded files against their recorded sizes"],
       ["dump", "export the flat library view"],
       ["serve", "start the embedded web console"],
     ];
@@ -177,9 +192,9 @@ describe("installHelp — 子命令 --help", () => {
     const { program } = setup(plainCaps);
     const help = subcommand(program, "download").helpInformation();
 
-    expect(help).toContain("$ dumpsiren download <target...> [options]");
-    expect(help).toContain("<target...>");
-    expect(help).toContain("one or more Targets");
+    expect(help).toContain("$ dumpsiren download [target...] [options]");
+    expect(help).toContain("[target...]");
+    expect(help).toContain("one or more Targets (omit with --all)");
     expect(help).toContain("-y, --yes");
   });
 

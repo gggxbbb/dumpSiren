@@ -1,14 +1,14 @@
-import { existsSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import {
   coverUrlForStore,
   downloadSongs,
-  targetPath,
   type DownloadEvents,
 } from "../../download/downloader.js";
 import { resolveFfmpeg, ffmpegVersion } from "../../download/ffmpeg.js";
-import { resolveTargets } from "../../download/resolve.js";
+import { resolveTargets, type ResolvedPlan } from "../../download/resolve.js";
+import { existingTarget } from "../../lib/disk.js";
 import { formatBytes } from "../../lib/format.js";
-import type { LibraryRow, Store } from "../../types.js";
+import type { Store } from "../../types.js";
 import type { Progress, UI } from "../presentation/index.js";
 
 export interface DownloadArgs {
@@ -17,19 +17,9 @@ export interface DownloadArgs {
   dir: string;
   force: boolean;
   lyric: boolean;
+  all: boolean;
   ffmpeg?: string;
   scope?: "song" | "album";
-}
-
-/**
- * First on-disk target satisfying the wav/flac interchangeability rule
- * (ADR-0004) — mirrors the downloader's skip checks. null when absent.
- */
-function existingTarget(song: LibraryRow, dir: string): string | null {
-  const wav = targetPath(song, dir, "wav");
-  if (existsSync(wav)) return wav;
-  const flac = targetPath(song, dir, "flac");
-  return existsSync(flac) ? flac : null;
 }
 
 const songWord = (n: number): string => `song${n === 1 ? "" : "s"}`;
@@ -53,10 +43,32 @@ export async function runDownload(args: DownloadArgs, store: Store, ui: UI): Pro
     return;
   }
 
+  if (args.all && args.targets.length > 0) {
+    ui.error("--all cannot be combined with song targets");
+    process.exitCode = 1;
+    return;
+  }
+
   const scope = args.scope === "song" ? "songs" : args.scope === "album" ? "albums" : "both";
-  const plan = resolveTargets(store, args.targets, { scope });
+  // --all plans every Song not yet on disk (all of them under --force), like
+  // an apt "upgrade"; target mode resolves the given Targets as before.
+  const plan: ResolvedPlan = args.all
+    ? {
+        songs: store
+          .library()
+          .filter((song) => args.force || existingTarget(song, args.dir) === null),
+        errors: [],
+      }
+    : resolveTargets(store, args.targets, { scope });
   for (const planError of plan.errors) ui.error(planError.message);
   if (plan.songs.length === 0) {
+    if (args.all) {
+      // --all with every Song already on disk is a successful no-op, not an error
+      const total = store.library().length;
+      ui.section("Download");
+      ui.muted(`Nothing to download — all ${total} songs already on disk`);
+      return;
+    }
     ui.error("nothing to download");
     process.exitCode = 1;
     return;
@@ -131,8 +143,6 @@ export async function runDownload(args: DownloadArgs, store: Store, ui: UI): Pro
         `Need to download ${toDownloadCount} ${songWord(toDownloadCount)} (size unknown — run sync to record sizes)`,
       );
     }
-  } else if (existingCount > 0) {
-    ui.muted(`Nothing to download — all ${existingCount} ${songWord(existingCount)} already on disk`);
   }
   if (existingCount > 0) {
     ui.muted(
@@ -141,6 +151,13 @@ export async function runDownload(args: DownloadArgs, store: Store, ui: UI): Pro
   }
   if (unknownSizeCount > 0 && toDownloadBytes > 0) {
     ui.muted(`Sizes unknown for ${unknownSizeCount} ${songWord(unknownSizeCount)} — not included in the estimate`);
+  }
+  // Everything already on disk: nothing to fetch — exit 0 without prompting
+  // or running (toDownloadCount === 0 implies the whole plan exists, since
+  // --force counts existing files as to-download).
+  if (toDownloadCount === 0) {
+    ui.muted(`Nothing to download — all ${existingCount} ${songWord(existingCount)} already on disk`);
+    return;
   }
 
   // FFmpeg availability, binary, and version (both branches) plus the
