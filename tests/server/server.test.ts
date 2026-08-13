@@ -56,6 +56,31 @@ const scriptedFetch = (async (input: RequestInfo | URL) => {
   return new Response("not found", { status: 404 });
 }) as typeof fetch;
 
+/**
+ * A scripted fetch whose audio responses block on a gate (lyrics and other
+ * URLs resolve immediately). Lets a test hold a download-all in the
+ * "running" state deterministically — no wall-clock timers.
+ */
+function makeGatedFetch(): { fetch: typeof fetch; open: () => void } {
+  // lib ES2022 / Node 20: no Promise.withResolvers — executor form it is
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return {
+    open,
+    fetch: (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith(".lrc")) return new Response("[00:00.00] lyric text");
+      if (url.includes("/audio/")) {
+        await gate;
+        return new Response(`AUDIO:${url}`);
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch,
+  };
+}
+
 interface MockApi {
   api: SirenApi;
   /** Open the gate so a pending sync can proceed past the list calls. */
@@ -341,6 +366,118 @@ describe("buildServer", () => {
       expect(sse.status).toBe(200);
       const text = await readSse(sse);
       expect(text).toContain('event: done\ndata: {"status":"idle"}');
+    });
+  });
+
+  describe("POST /api/download-all + SSE progress", () => {
+    it("downloads every missing Song with start/song-done frames and a complete summary", async () => {
+      const gated = makeGatedFetch();
+      const { app } = buildServer({ store, api: mock.api, dir: libDir, fetchImpl: gated.fetch });
+
+      const started = await app.request("/api/download-all", { method: "POST" });
+      expect(started.status).toBe(202);
+      expect(await started.json()).toEqual({ started: true });
+
+      // hold the batch inside the audio fetches so the SSE attach is
+      // deterministic — same trick as the sync tests. The first Song's
+      // `start` frame is broadcast synchronously with the POST (before any
+      // client can subscribe), so assertions start from Song 2.
+      const sse = await app.request("/api/download-all/progress");
+      expect(sse.status).toBe(200);
+      expect(sse.headers.get("content-type")).toContain("text/event-stream");
+
+      gated.open();
+      const text = await readSse(sse);
+
+      expect(text).toMatch(
+        /data: \{"type":"start","cid":"song-2","name":"毛茸茸大决战！","index":1,"total":2\}/,
+      );
+      expect(text).toMatch(
+        /data: \{"type":"song-done","cid":"song-1","status":"downloaded","index":0,"total":2\}/,
+      );
+      expect(text).toMatch(
+        /data: \{"type":"song-done","cid":"song-2","status":"downloaded","index":1,"total":2\}/,
+      );
+      expect(text).toMatch(
+        /event: done\ndata: \{"type":"complete","downloaded":2,"skipped":0,"failed":0\}/,
+      );
+
+      // both songs really landed in the CLI layout
+      const song1 = store.getSong("song-1");
+      const song2 = store.getSong("song-2");
+      if (!song1 || !song2) throw new Error("fixture missing");
+      expect(readFileSync(targetPath(song1, libDir), "utf8")).toContain("AUDIO:");
+      expect(readFileSync(targetPath(song2, libDir), "utf8")).toContain("AUDIO:");
+    });
+
+    it("rejects a second batch with 409 while one is running", async () => {
+      const gated = makeGatedFetch();
+      const { app } = buildServer({ store, api: mock.api, dir: libDir, fetchImpl: gated.fetch });
+
+      const first = await app.request("/api/download-all", { method: "POST" });
+      expect(first.status).toBe(202);
+      const again = await app.request("/api/download-all", { method: "POST" });
+      expect(again.status).toBe(409);
+      gated.open();
+    });
+
+    it("answers 200 started:false when every Song is already on disk", async () => {
+      const song1 = store.getSong("song-1");
+      const song2 = store.getSong("song-2");
+      if (!song1 || !song2) throw new Error("fixture missing");
+      mkdirSync(join(libDir, "Sparkling OST"), { recursive: true });
+      mkdirSync(join(libDir, "_singles"), { recursive: true });
+      writeFileSync(targetPath(song1, libDir), "bytes");
+      writeFileSync(targetPath(song2, libDir), "bytes");
+
+      const { app } = buildServer({ store, api: mock.api, dir: libDir, fetchImpl: scriptedFetch });
+      const res = await app.request("/api/download-all", { method: "POST" });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ started: false, reason: "nothing to download" });
+    });
+
+    it("answers done idle immediately when no batch is running", async () => {
+      const { app } = buildServer({ store, api: mock.api, dir: libDir });
+      const sse = await app.request("/api/download-all/progress");
+      const text = await readSse(sse);
+      expect(text).toContain('event: done\ndata: {"status":"idle"}');
+    });
+
+    it("reports per-song failures in the complete summary without aborting the batch", async () => {
+      // every audio fetch blocks on the gate so the SSE attaches while the
+      // job runs; song-1's 404 is decided only after the gate opens, so its
+      // song-done frame is captured too
+      let open!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      const fetchImpl = (async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith(".lrc")) return new Response("[00:00.00] lyric text");
+        if (url.includes("/audio/")) {
+          await gate;
+          if (url.includes("/audio/song-1")) return new Response("nope", { status: 404 });
+          return new Response(`AUDIO:${url}`);
+        }
+        return new Response("not found", { status: 404 });
+      }) as typeof fetch;
+      const { app } = buildServer({ store, api: mock.api, dir: libDir, fetchImpl });
+
+      const started = await app.request("/api/download-all", { method: "POST" });
+      expect(started.status).toBe(202);
+      const sse = await app.request("/api/download-all/progress");
+      open();
+      const text = await readSse(sse);
+
+      expect(text).toMatch(
+        /data: \{"type":"song-done","cid":"song-1","status":"failed","error":"HTTP 404","index":0,"total":2\}/,
+      );
+      expect(text).toMatch(
+        /data: \{"type":"song-done","cid":"song-2","status":"downloaded","index":1,"total":2\}/,
+      );
+      expect(text).toMatch(
+        /event: done\ndata: \{"type":"complete","downloaded":1,"skipped":0,"failed":1\}/,
+      );
     });
   });
 

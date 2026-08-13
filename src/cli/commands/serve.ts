@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { resolveFfmpeg } from "../../download/ffmpeg.js";
+import { openBrowser } from "../../lib/open.js";
 import { createSirenApi } from "../../siren/api.js";
 import { buildServer } from "../../server/server.js";
 import type { Store } from "../../types.js";
@@ -10,6 +11,7 @@ export interface ServeArgs {
   host: string;
   dir: string;
   ffmpeg?: string;
+  open?: boolean;
 }
 
 /**
@@ -47,6 +49,10 @@ export function runServe(args: ServeArgs, store: Store, ui: UI): void {
       ? `FLAC conversion enabled via ${ffmpeg}`
       : "ffmpeg not found — downloads fall back to wav + sidecars",
   );
+  if (args.open) {
+    openBrowser(`http://${args.host}:${port}`);
+    ui.info("opening the console in your default browser");
+  }
   process.on("SIGINT", () => {
     server.close(() => {
       store.close();

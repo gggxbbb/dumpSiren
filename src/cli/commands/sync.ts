@@ -10,6 +10,45 @@ import type { UI } from "../presentation/index.js";
  * data, so stdout stays untouched. Business call and exit-code semantics are
  * unchanged from the pre-presentation cli.ts.
  */
+
+interface CountDiff {
+  added: number;
+  removed: number;
+}
+
+function countDiff(before: string[], after: string[]): CountDiff {
+  const beforeSet = new Set(before);
+  const afterSet = new Set(after);
+  let added = 0;
+  let removed = 0;
+  for (const cid of afterSet) if (!beforeSet.has(cid)) added += 1;
+  for (const cid of beforeSet) if (!afterSet.has(cid)) removed += 1;
+  return { added, removed };
+}
+
+/** `+12/-3 songs`, `-3 songs`, or null when nothing changed. */
+function diffSegment(diff: CountDiff, noun: string): string | null {
+  if (diff.added === 0 && diff.removed === 0) return null;
+  const parts: string[] = [];
+  if (diff.added > 0) parts.push(`+${diff.added}`);
+  if (diff.removed > 0) parts.push(`-${diff.removed}`);
+  return `${parts.join("/")} ${noun}`;
+}
+
+/**
+ * Change report vs the previous mirror snapshot: how many Songs/Albums the
+ * refresh added or removed. Counts only — the mirror stays the single source
+ * of truth; this is a convenience line, never a persisted state.
+ */
+function changeSuffix(store: Store, before: { songs: string[]; albums: string[] }): string {
+  const after = store.cids();
+  const segments = [
+    diffSegment(countDiff(before.songs, after.songs), "songs"),
+    diffSegment(countDiff(before.albums, after.albums), "albums"),
+  ].filter((segment): segment is string => segment !== null);
+  return segments.length === 0 ? "" : ` · ${segments.join(" · ")}`;
+}
+
 export async function runSyncCommand(
   store: Store,
   dbPath: string,
@@ -21,6 +60,8 @@ export async function runSyncCommand(
   let songsTotal = 0;
   let albumsTotal = 0;
   const started = performance.now();
+  // Snapshot the old mirror before the refresh replaces it (ADR-0002).
+  const before = store.cids();
 
   try {
     await runSync(api, store, (p) => {
@@ -41,5 +82,7 @@ export async function runSyncCommand(
   }
 
   const elapsed = ((performance.now() - started) / 1000).toFixed(1);
-  spinner.stop(`Sync complete · ${songsTotal} songs · ${albumsTotal} albums · ${elapsed}s`);
+  spinner.stop(
+    `Sync complete · ${songsTotal} songs · ${albumsTotal} albums · ${elapsed}s${changeSuffix(store, before)}`,
+  );
 }

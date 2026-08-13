@@ -124,6 +124,8 @@ export interface StoredAlbum {
 export interface Store {
   /** Atomically replace all mirrored content (full refresh, ADR-0002). */
   replaceAll(snapshot: Snapshot): void;
+  /** All stored Song and Album CIDs — cheap diff input for sync's change report. */
+  cids(): { songs: string[]; albums: string[] };
   getSong(cid: string): LibraryRow | null;
   getAlbum(cid: string): StoredAlbum | null;
   /** FTS5 trigram search over Song name, artists, and Album name. */

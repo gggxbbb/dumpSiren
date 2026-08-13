@@ -184,6 +184,16 @@ export function openStore(path: string): Store {
       replaceAllTx(snapshot);
     },
 
+    cids(): { songs: string[]; albums: string[] } {
+      const songs = (db.prepare(`SELECT cid FROM songs`).all() as { cid: string }[]).map(
+        (row) => row.cid,
+      );
+      const albums = (db.prepare(`SELECT cid FROM albums`).all() as { cid: string }[]).map(
+        (row) => row.cid,
+      );
+      return { songs, albums };
+    },
+
     getSong(cid: string): LibraryRow | null {
       const row = db
         .prepare(`${LIBRARY_SELECT} WHERE s.cid = ?`)

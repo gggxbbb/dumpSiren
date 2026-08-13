@@ -28,22 +28,25 @@ header h1 {
   color: var(--muted);
 }
 
-/* --- sync bar ---------------------------------------------------------- */
+/* --- action bars (sync / download-all) ----------------------------------- */
 
-#sync-section {
+#sync-section,
+#download-all-section {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   padding: 0.75rem 0;
 }
 
-#sync-progress {
+#sync-progress,
+#download-all-progress {
   flex: 1;
   height: 1rem;
   accent-color: var(--accent);
 }
 
-#sync-text {
+#sync-text,
+#download-all-text {
   color: var(--muted);
   white-space: nowrap;
 }
@@ -92,9 +95,9 @@ button:disabled {
   border-radius: 4px;
 }
 
-/* --- results table -------------------------------------------------------- */
+/* --- results -------------------------------------------------------------- */
 
-#results {
+#results table {
   width: 100%;
   border-collapse: collapse;
 }
@@ -131,6 +134,27 @@ td.actions > * + * {
   background: var(--ok-bg);
   color: var(--ok-fg);
   font-size: 0.85rem;
+}
+
+/* --- album groups (browse view) ------------------------------------------- */
+
+details.album-group {
+  margin-bottom: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+}
+
+details.album-group summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.25rem 0;
+  user-select: none;
+}
+
+details.album-group summary .count {
+  font-weight: 400;
+  color: var(--muted);
 }
 
 /* --- inline player --------------------------------------------------------- */

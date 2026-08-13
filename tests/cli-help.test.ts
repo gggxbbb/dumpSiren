@@ -22,11 +22,13 @@ const buildProgram = (): Command => {
 
   program
     .command("sync")
+    .alias("s")
     .description("fully refresh the local metadata mirror from SIREN")
     .action(() => {});
 
   program
     .command("search")
+    .alias("se")
     .description("search Songs by name, artists, or Album name")
     .argument("<query>", "search text")
     .option("--json", "emit machine-readable JSON")
@@ -35,34 +37,52 @@ const buildProgram = (): Command => {
 
   program
     .command("download")
+    .alias("dl")
     .description("download Songs by CID, glob, or fuzzy name (apt-style)")
     .argument("[target...]", "one or more Targets (omit with --all)")
     .option("-y, --yes", "skip the plan confirmation")
     .option("--all", "download every Song not yet on disk (omit targets)")
+    .option("--dir <path>", "library directory (default: ./siren-library, or config dir)")
     .action(() => {});
 
   program
     .command("status")
+    .alias("st")
     .description("show download progress and disk usage vs the mirror")
-    .option("--dir <path>", "library directory", "./siren-library")
+    .option("--dir <path>", "library directory (default: ./siren-library, or config dir)")
     .action(() => {});
 
   program
     .command("verify")
+    .alias("v")
     .description("check downloaded files against their recorded sizes")
-    .option("--dir <path>", "library directory", "./siren-library")
+    .option("--dir <path>", "library directory (default: ./siren-library, or config dir)")
     .action(() => {});
 
   program
     .command("dump")
+    .alias("d")
     .description("export the flat library view")
     .requiredOption("--format <fmt>", "json | csv | xml")
     .action(() => {});
 
   program
     .command("serve")
+    .alias("sv")
     .description("start the embedded web console")
     .option("--port <n>", "listen port", "7878")
+    .option("--host <addr>", "listen address", "127.0.0.1")
+    .option("--dir <path>", "library directory (default: ./siren-library, or config dir)")
+    .option("--open", "open the console in the default browser after startup")
+    .action(() => {});
+
+  program
+    .command("config")
+    .alias("c")
+    .description("persist default values (db / dir / ffmpeg) in the user config file")
+    .argument("<action>", "get | set | unset")
+    .argument("[key]", "config key — db | dir | ffmpeg")
+    .argument("[value]", "new value (set only)")
     .action(() => {});
 
   return program;
@@ -103,20 +123,27 @@ describe("installHelp — 顶层 help", () => {
     const lines = help.split("\n");
 
     const expected: Array<[string, string]> = [
-      ["sync", "fully refresh the local metadata mirror from SIREN"],
-      ["search", "search Songs by name, artists, or Album name"],
-      ["download", "download Songs by CID, glob, or fuzzy name (apt-style)"],
-      ["status", "show download progress and disk usage vs the mirror"],
-      ["verify", "check downloaded files against their recorded sizes"],
-      ["dump", "export the flat library view"],
-      ["serve", "start the embedded web console"],
+      ["sync|s", "fully refresh the local metadata mirror from SIREN"],
+      ["search|se", "search Songs by name, artists, or Album name"],
+      ["download|dl", "download Songs by CID, glob, or fuzzy name (apt-style)"],
+      ["status|st", "show download progress and disk usage vs the mirror"],
+      ["verify|v", "check downloaded files against their recorded sizes"],
+      ["dump|d", "export the flat library view"],
+      ["serve|sv", "start the embedded web console"],
+      ["config|c", "persist default values (db / dir / ffmpeg) in the user config file"],
     ];
+    // Long descriptions wrap under the (now wider, alias-bearing) term column;
+    // the full text is still present once lines are re-joined.
+    const joined = lines.join(" ").replace(/\s+/g, " ");
     const descColumns: number[] = [];
     for (const [name, description] of expected) {
       const row = lines.find((line) => line.startsWith(`  ${name} `));
       expect(row, `row for ${name}`).toBeDefined();
-      expect(row).toContain(description);
-      descColumns.push((row as string).indexOf(description));
+      expect(joined).toContain(description);
+      // description column = position of its first two words (unique per row,
+      // never present in the term part)
+      const firstWords = description.split(" ").slice(0, 2).join(" ");
+      descColumns.push((row as string).indexOf(firstWords));
     }
     // 名称列对齐:所有描述起始于同一列
     expect(new Set(descColumns).size).toBe(1);

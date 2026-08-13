@@ -125,8 +125,55 @@ describe("runSyncCommand", () => {
     expect(process.exitCode).toBeUndefined();
   });
 
-  it("maps progress callbacks to Songs/Albums spinner labels in phase order", async () => {
+  it("reports newly added songs and albums on a first sync", async () => {
+    const dataset = makeDataset(20, 3);
+    await runSyncCommand(store, dbPath, ui, makeApi(dataset));
+
+    expect(err.text()).toMatch(
+      /✓ Sync complete · 20 songs · 3 albums · \d+\.\ds · \+20 songs · \+3 albums/,
+    );
+  });
+
+  it("omits the change segment when a re-sync finds no changes", async () => {
+    const dataset = makeDataset(5, 1);
+    await runSyncCommand(store, dbPath, ui, makeApi(dataset));
+    err.chunks.length = 0;
+
+    await runSyncCommand(store, dbPath, ui, makeApi(dataset));
+
+    const line = err.text().split("\n").find((l) => l.includes("Sync complete"));
+    expect(line).toMatch(/✓ Sync complete · 5 songs · 1 albums · \d+\.\ds$/);
+  });
+
+  it("reports added and removed songs/albums vs the previous mirror", async () => {
     const dataset = makeDataset(4, 2);
+    const api = makeApi(dataset);
+    await runSyncCommand(store, dbPath, ui, api);
+
+    // mutate: drop song-1, add song-99, drop album-1
+    dataset.songs = dataset.songs.filter((s) => s.cid !== "song-1");
+    dataset.songs.push({
+      cid: "song-99",
+      name: "Song 99",
+      albumCid: null,
+      artists: ["MSR"],
+      sourceUrl: "https://cdn.example.com/song-99.wav",
+      lyricUrl: null,
+      mvUrl: null,
+      mvCoverUrl: null,
+      sizeBytes: null,
+    });
+    dataset.albums = dataset.albums.filter((a) => a.cid !== "album-1");
+    err.chunks.length = 0;
+
+    await runSyncCommand(store, dbPath, ui, api);
+
+    expect(err.text()).toMatch(
+      /✓ Sync complete · 4 songs · 1 albums · \d+\.\ds · \+1\/-1 songs · -1 albums/,
+    );
+  });
+
+  it("maps progress callbacks to Songs/Albums spinner labels in phase order", async () => {    const dataset = makeDataset(4, 2);
     const labels: string[] = [];
     const wrapped: UI = {
       ...ui,
