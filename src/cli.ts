@@ -21,7 +21,7 @@ program
   .description(
     "Mirror Monster Siren music metadata locally, search it, and download audio on demand",
   )
-  .version("0.2.0")
+  .version("0.3.0")
   .option("--db <path>", "override the database location");
 
 // One ui facade for the whole process: result data → stdout, decoration →
