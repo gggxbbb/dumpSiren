@@ -53,6 +53,7 @@ function makeDataset(songCount: number, albumCount: number): Dataset {
       lyricUrl: `https://cdn.example.com/20260809/song-${i}.lrc`,
       mvUrl: i % 2 === 0 ? `https://cdn.example.com/song-${i}.mp4` : null,
       mvCoverUrl: null,
+      sizeBytes: null, // overridden by the probe during runSync
     });
   }
   return { songs, albums };
@@ -63,6 +64,7 @@ interface MockApi {
   maxInFlight: () => number;
   getSongCalls: () => number;
   getAlbumCalls: () => number;
+  probeCalls: () => number;
 }
 
 /** A scripted SirenApi that tracks concurrent detail fetches. */
@@ -71,6 +73,7 @@ function makeMockApi(dataset: Dataset): MockApi {
   let peak = 0;
   let songCalls = 0;
   let albumCalls = 0;
+  let probes = 0;
   const songSummaries: SongSummary[] = dataset.songs.map((s) => ({
     cid: s.cid,
     name: s.name,
@@ -87,6 +90,7 @@ function makeMockApi(dataset: Dataset): MockApi {
     maxInFlight: () => peak,
     getSongCalls: () => songCalls,
     getAlbumCalls: () => albumCalls,
+    probeCalls: () => probes,
     api: {
       listSongs: async () => songSummaries,
       listAlbums: async () => albumSummaries,
@@ -117,6 +121,13 @@ function makeMockApi(dataset: Dataset): MockApi {
         } finally {
           inFlight -= 1;
         }
+      },
+      // Deterministic per-song size: song-N → 5_000_000 + N*1_000.
+      probeAudioSize: async (url) => {
+        probes += 1;
+        const song = dataset.songs.find((s) => s.sourceUrl === url);
+        if (!song) return null;
+        return 5_000_000 + Number(song.cid.slice("song-".length)) * 1_000;
       },
     },
   };
@@ -152,6 +163,7 @@ describe("runSync", () => {
         sourceUrl: song.sourceUrl,
         lyricUrl: song.lyricUrl,
         hasMv: song.mvUrl !== null,
+        sizeBytes: 5_000_000 + Number(song.cid.slice("song-".length)) * 1_000,
       });
     }
     const album = store.getAlbum("album-0");
@@ -193,6 +205,19 @@ describe("runSync", () => {
     expect(mock.maxInFlight()).toBeLessThanOrEqual(8);
     // with ≥8 pending items and real async work, the pool saturates
     expect(mock.maxInFlight()).toBe(8);
+  });
+
+  it("HEAD-probes and stores the audio size per song; songs without audio are never probed", async () => {
+    const dataset = makeDataset(20, 3);
+    // one song without audio: never probed, sizeBytes stays null
+    dataset.songs[0] = { ...dataset.songs[0]!, sourceUrl: null };
+    const mock = makeMockApi(dataset);
+
+    await runSync(mock.api, store);
+
+    expect(mock.probeCalls()).toBe(19);
+    expect(store.getSong("song-0")?.sizeBytes).toBeNull();
+    expect(store.getSong("song-3")?.sizeBytes).toBe(5_003_000);
   });
 
   it("full refresh: a second sync replaces stale rows (ADR-0002)", async () => {

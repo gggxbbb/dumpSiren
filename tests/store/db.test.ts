@@ -1,3 +1,4 @@
+import Database from "better-sqlite3";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +15,7 @@ const song1: SongDetail = {
   lyricUrl: "https://cdn.example.com/20260809/s100.lrc",
   mvUrl: null,
   mvCoverUrl: null,
+  sizeBytes: 1_048_576,
 };
 
 const song2: SongDetail = {
@@ -25,6 +27,7 @@ const song2: SongDetail = {
   lyricUrl: null,
   mvUrl: "https://cdn.example.com/20260809/s101.mp4",
   mvCoverUrl: "https://cdn.example.com/20260809/s101.jpg",
+  sizeBytes: null,
 };
 
 const song3: SongDetail = {
@@ -36,6 +39,7 @@ const song3: SongDetail = {
   lyricUrl: "https://cdn.example.com/20260809/s102.lrc",
   mvUrl: null,
   mvCoverUrl: null,
+  sizeBytes: 512,
 };
 
 const song4: SongDetail = {
@@ -47,6 +51,7 @@ const song4: SongDetail = {
   lyricUrl: null,
   mvUrl: null,
   mvCoverUrl: null,
+  sizeBytes: null,
 };
 
 const album1: AlbumDetail = {
@@ -83,6 +88,28 @@ describe("Store", () => {
   });
 
   describe("replaceAll round-trip", () => {
+    it("migrates a pre-sizeBytes mirror by adding the column (ALTER TABLE)", () => {
+      // Simulate a DB created before sizeBytes existed (ADR-0001 schema).
+      const legacyPath = join(dir, "legacy.db");
+      const raw = new Database(legacyPath);
+      raw.exec(`CREATE TABLE songs (
+        cid TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        albumCid TEXT,
+        artists TEXT NOT NULL,
+        sourceUrl TEXT,
+        lyricUrl TEXT,
+        mvUrl TEXT,
+        mvCoverUrl TEXT
+      )`);
+      raw.close();
+
+      const migrated = openStore(legacyPath);
+      migrated.replaceAll({ songs: [{ ...song1, sizeBytes: 777 }], albums: [] });
+      expect(migrated.getSong("100")?.sizeBytes).toBe(777);
+      migrated.close();
+    });
+
     it("stores Songs and Albums and reads them back", () => {
       store.replaceAll(fullSnapshot);
 
@@ -97,6 +124,7 @@ describe("Store", () => {
         sourceUrl: "https://cdn.example.com/20260809/s100.wav",
         lyricUrl: "https://cdn.example.com/20260809/s100.lrc",
         hasMv: false,
+        sizeBytes: 1_048_576,
       });
 
       expect(store.getSong("101")).toMatchObject({ trackNumber: 2, hasMv: true });

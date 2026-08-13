@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +17,8 @@ const song1: SongDetail = {
   lyricUrl: null,
   mvUrl: null,
   mvCoverUrl: null,
+  // matches the 6-byte "AUDIO1" body so the run's overall progress reaches 1
+  sizeBytes: 6,
 };
 
 const song2: SongDetail = {
@@ -28,6 +30,7 @@ const song2: SongDetail = {
   lyricUrl: null,
   mvUrl: null,
   mvCoverUrl: null,
+  sizeBytes: 6,
 };
 
 const fixture: Snapshot = { songs: [song1, song2], albums: [] };
@@ -135,10 +138,14 @@ describe("runDownload", () => {
     expect(tableAt).toBeGreaterThan(countAt);
     expect(text).toContain("TITLE");
     expect(text).toContain("ARTIST");
+    expect(text).toContain("SIZE");
     expect(text.indexOf("101")).toBeLessThan(text.indexOf("102"));
     expect(text).toContain("Lone Trail");
     expect(text).toContain("Sparkling Justice");
     expect(text).toContain("塞壬唱片-MSR");
+    // apt-style estimate: both songs download (nothing on disk yet), 12 B total
+    expect(text).toContain("Need to download 12 B (2 songs)");
+    expect(text).not.toContain("Already on disk");
   });
 
   it("success: per-song done lines on err, files on disk, summary with count/size/time, exit 0", async () => {
@@ -257,7 +264,15 @@ describe("runDownload", () => {
     expect(process.exitCode).toBeUndefined();
   });
 
-  it("unknown total: progress labels show landed bytes, never a fake percentage", async () => {
+  it("no recorded sizes: progress labels show landed bytes, never a fake percentage", async () => {
+    // wipe the sync-recorded sizes so the run has no estimate to draw from
+    store.replaceAll({
+      songs: [
+        { ...song1, sizeBytes: null },
+        { ...song2, sizeBytes: null },
+      ],
+      albums: [],
+    });
     const { fetchImpl } = scriptedFetch({
       "https://cdn.example.com/audio/s101.wav": unknownLengthOk("AUDIO1"),
     });
@@ -288,8 +303,81 @@ describe("runDownload", () => {
       expect(update.label).toBeDefined();
       expect(update.label).toContain("Lone Trail");
       expect(update.label).not.toContain("%"); // no fake percentage
+      expect(update.label).not.toMatch(/B \/ /); // no byte-ratio estimate to compare against
     }
     expect(updates.some((u) => u.label?.endsWith("6 B"))).toBe(true); // final landed bytes
+  });
+
+  it("overall progress bar: cumulative landed bytes against the recorded total", async () => {
+    const { fetchImpl } = scriptedFetch({
+      "https://cdn.example.com/audio/s101.wav": ok("AUDIO1"),
+      "https://cdn.example.com/audio/s102.wav": ok("AUDIO2"),
+    });
+    vi.stubGlobal("fetch", fetchImpl);
+    const ui = createUI({ out, err, caps: nonInteractive });
+    const updates: { fraction: number; label?: string }[] = [];
+    const baseProgress = ui.progress;
+    ui.progress = (label: string) => {
+      const inner = baseProgress(label);
+      return {
+        update: (fraction: number, nextLabel?: string) => {
+          updates.push(nextLabel === undefined ? { fraction } : { fraction, label: nextLabel });
+          inner.update(fraction, nextLabel);
+        },
+        done: (message?: string) => inner.done(message),
+        fail: (message: string) => inner.fail(message),
+      };
+    };
+
+    await runDownload({ ...bothSongs, dir: libDir }, store, ui);
+
+    // total estimate = 6 + 6 = 12 B; the run ends fully landed
+    const last = updates.at(-1);
+    expect(last?.fraction).toBe(1);
+    expect(last?.label).toMatch(/Sparkling Justice · 12 B \/ 12 B$/);
+    // song 1's progress reports the run start, not a per-song 100%
+    expect(updates.some((u) => u.label?.includes("Lone Trail · 6 B / 12 B"))).toBe(true);
+  });
+
+  it("apt-style estimate: to-be-downloaded bytes vs already-on-disk bytes", async () => {
+    mkdirSync(join(libDir, "_singles"), { recursive: true });
+    writeFileSync(join(libDir, "_singles", "Lone Trail.wav"), "OLD");
+    const { fetchImpl } = scriptedFetch({
+      "https://cdn.example.com/audio/s102.wav": ok("AUDIO2"),
+    });
+    vi.stubGlobal("fetch", fetchImpl);
+    const ui = createUI({ out, err, caps: nonInteractive });
+
+    await runDownload({ ...bothSongs, dir: libDir }, store, ui);
+
+    const text = err.stripped;
+    // song 101 already on disk (3-byte file) and skipped; song 102 still needed
+    expect(text).toContain("Need to download 6 B (1 song)");
+    expect(text).toContain("Already on disk: 3 B (1 song, skipped)");
+    expect(readFileSync(join(libDir, "_singles", "Lone Trail.wav"), "utf8")).toBe("OLD");
+  });
+
+  it("no recorded sizes: count-only estimate with a sync hint, run still proceeds", async () => {
+    store.replaceAll({
+      songs: [
+        { ...song1, sizeBytes: null },
+        { ...song2, sizeBytes: null },
+      ],
+      albums: [],
+    });
+    const { fetchImpl } = scriptedFetch({
+      "https://cdn.example.com/audio/s101.wav": ok("AUDIO1"),
+      "https://cdn.example.com/audio/s102.wav": ok("AUDIO2"),
+    });
+    vi.stubGlobal("fetch", fetchImpl);
+    const ui = createUI({ out, err, caps: nonInteractive });
+
+    await runDownload({ ...bothSongs, dir: libDir }, store, ui);
+
+    const text = err.stripped;
+    expect(text).toContain("Need to download 2 songs (size unknown — run sync to record sizes)");
+    expect(text).toMatch(/Download complete · 2 songs · 12 B · \d+\.\d+s/);
+    expect(process.exitCode).toBeUndefined();
   });
 
   it("bogus explicit --ffmpeg path is a hard error before any work, exit 1", async () => {
@@ -305,7 +393,7 @@ describe("runDownload", () => {
     expect(process.exitCode).toBe(1);
   });
 
-  it("warns about the wav + sidecar consequence when ffmpeg is unavailable", async () => {
+  it("ffmpeg unavailable: shows FFmpeg status and the extra-sidecar disk-usage hint", async () => {
     // PATH is emptied in beforeEach, so resolveFfmpeg falls back to wav mode.
     const { fetchImpl } = scriptedFetch({});
     vi.stubGlobal("fetch", fetchImpl);
@@ -313,8 +401,38 @@ describe("runDownload", () => {
 
     await runDownload({ ...bothSongs, dir: libDir }, store, ui);
 
-    expect(err.stripped).toContain("ffmpeg not found");
-    expect(err.stripped).toContain("wav + sidecar metadata");
-    expect(err.stripped).toContain("no FLAC conversion");
+    const text = err.stripped;
+    expect(text).toContain("FFmpeg: not found");
+    expect(text).toContain("wav + sidecar metadata");
+    expect(text).toContain("no FLAC conversion");
+    expect(text).toContain("sidecars"); // extra metadata files → larger real footprint
+    expect(text).toContain("disk usage");
+  });
+
+  it("ffmpeg available: shows binary + version and the FLAC size-differ hint, converts to .flac", async () => {
+    const fakeFfmpeg = join(dir, "fake-ffmpeg");
+    writeFileSync(
+      fakeFfmpeg,
+      `#!/bin/sh\nif [ "$1" = "-version" ]; then\n  echo "ffmpeg version 99.9-test fake"\n  exit 0\nfi\nout=""; for a in "$@"; do out="$a"; done\nprintf 'FAKEFLAC' > "$out"\nexit 0\n`,
+    );
+    chmodSync(fakeFfmpeg, 0o755);
+    const { fetchImpl } = scriptedFetch({
+      "https://cdn.example.com/audio/s101.wav": ok("AUDIO1"),
+    });
+    vi.stubGlobal("fetch", fetchImpl);
+    const ui = createUI({ out, err, caps: nonInteractive });
+
+    await runDownload(
+      { ...bothSongs, targets: ["101"], dir: libDir, ffmpeg: fakeFfmpeg },
+      store,
+      ui,
+    );
+
+    const text = err.stripped;
+    expect(text).toContain(`FFmpeg: ${fakeFfmpeg} (ffmpeg version 99.9-test fake)`);
+    expect(text).toContain("converted to FLAC");
+    expect(text).toContain("differ from the source wav");
+    // conversion landed the .flac artifact (not the wav)
+    expect(readFileSync(join(libDir, "_singles", "Lone Trail.flac"), "utf8")).toBe("FAKEFLAC");
   });
 });

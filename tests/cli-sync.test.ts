@@ -49,6 +49,7 @@ function makeDataset(songCount: number, albumCount: number): { songs: SongDetail
       lyricUrl: null,
       mvUrl: null,
       mvCoverUrl: null,
+      sizeBytes: null, // overridden by the probe during runSync
     });
   }
   return { songs, albums };
@@ -69,6 +70,10 @@ function makeApi(dataset: { songs: SongDetail[]; albums: AlbumDetail[] }): Siren
       const album = dataset.albums.find((a) => a.cid === cid);
       if (!album) throw new Error(`unknown album ${cid}`);
       return album;
+    },
+    probeAudioSize: async (url) => {
+      const song = dataset.songs.find((s) => s.sourceUrl === url);
+      return song ? 42_000_000 : null;
     },
   };
 }

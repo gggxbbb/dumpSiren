@@ -16,6 +16,7 @@ const albumSong: LibraryRow = {
   sourceUrl: "https://cdn.example.com/audio/s100.wav",
   lyricUrl: "https://cdn.example.com/audio/s100.lrc",
   hasMv: false,
+  sizeBytes: null,
 };
 
 const albumSong2: LibraryRow = {
@@ -28,6 +29,7 @@ const albumSong2: LibraryRow = {
   sourceUrl: "https://cdn.example.com/audio/s101.wav",
   lyricUrl: null,
   hasMv: false,
+  sizeBytes: null,
 };
 
 const singleSong: LibraryRow = {
@@ -40,6 +42,7 @@ const singleSong: LibraryRow = {
   sourceUrl: "https://cdn.example.com/audio/s102.wav",
   lyricUrl: null,
   hasMv: false,
+  sizeBytes: null,
 };
 
 const WAV_URLS = [

@@ -20,6 +20,7 @@ const rows: LibraryRow[] = [
     sourceUrl: "https://cdn.example.com/s100.wav",
     lyricUrl: null,
     hasMv: true,
+    sizeBytes: null,
   },
   {
     cid: "101",
@@ -31,6 +32,7 @@ const rows: LibraryRow[] = [
     sourceUrl: null,
     lyricUrl: "https://cdn.example.com/s101.lrc",
     hasMv: false,
+    sizeBytes: null,
   },
 ];
 
@@ -97,6 +99,7 @@ describe("dumpLibrary", () => {
     lyricUrl: null,
     mvUrl: null,
     mvCoverUrl: null,
+    sizeBytes: null,
   };
   const songB: SongDetail = {
     cid: "201",
@@ -107,6 +110,7 @@ describe("dumpLibrary", () => {
     lyricUrl: null,
     mvUrl: null,
     mvCoverUrl: null,
+    sizeBytes: null,
   };
   const albumA: AlbumDetail = {
     cid: "A1",

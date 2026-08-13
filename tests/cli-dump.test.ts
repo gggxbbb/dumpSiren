@@ -42,6 +42,7 @@ const songA: SongDetail = {
   lyricUrl: null,
   mvUrl: null,
   mvCoverUrl: null,
+  sizeBytes: null,
 };
 const songB: SongDetail = {
   cid: "201",
@@ -52,6 +53,7 @@ const songB: SongDetail = {
   lyricUrl: "https://cdn.example.com/s201.lrc",
   mvUrl: null,
   mvCoverUrl: null,
+  sizeBytes: null,
 };
 const albumA: AlbumDetail = {
   cid: "A1",

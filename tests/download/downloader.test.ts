@@ -15,6 +15,7 @@ const albumSong: LibraryRow = {
   sourceUrl: "https://cdn.example.com/audio/s100.wav",
   lyricUrl: "https://cdn.example.com/audio/s100.lrc",
   hasMv: false,
+  sizeBytes: null,
 };
 
 const singleSong: LibraryRow = {
@@ -27,6 +28,7 @@ const singleSong: LibraryRow = {
   sourceUrl: "https://cdn.example.com/audio/s101.wav",
   lyricUrl: null,
   hasMv: false,
+  sizeBytes: null,
 };
 
 const illegalSong: LibraryRow = {
@@ -39,6 +41,7 @@ const illegalSong: LibraryRow = {
   sourceUrl: "https://cdn.example.com/audio/s102.wav",
   lyricUrl: null,
   hasMv: false,
+  sizeBytes: null,
 };
 
 const noSourceSong: LibraryRow = {
@@ -51,6 +54,7 @@ const noSourceSong: LibraryRow = {
   sourceUrl: null,
   lyricUrl: null,
   hasMv: false,
+  sizeBytes: null,
 };
 
 /** Scripted fetch: url → Response factory; tracks call count. */

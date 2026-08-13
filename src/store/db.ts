@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS songs (
   sourceUrl TEXT,
   lyricUrl TEXT,
   mvUrl TEXT,
-  mvCoverUrl TEXT
+  mvCoverUrl TEXT,
+  sizeBytes INTEGER
 );
 CREATE TABLE IF NOT EXISTS albums (
   cid TEXT PRIMARY KEY,
@@ -49,7 +50,8 @@ const LIBRARY_SELECT = `
 SELECT s.cid, s.name, s.artists, s.albumCid,
        a.name AS albumName,
        t.trackNumber,
-       s.sourceUrl, s.lyricUrl, s.mvUrl
+       s.sourceUrl, s.lyricUrl, s.mvUrl,
+       s.sizeBytes
 FROM songs s
 LEFT JOIN albums a ON a.cid = s.albumCid
 LEFT JOIN album_tracks t ON t.albumCid = s.albumCid AND t.songCid = s.cid
@@ -65,6 +67,7 @@ interface LibraryQueryRow {
   sourceUrl: string | null;
   lyricUrl: string | null;
   mvUrl: string | null;
+  sizeBytes: number | null;
 }
 
 interface AlbumQueryRow {
@@ -88,6 +91,7 @@ function toLibraryRow(row: LibraryQueryRow): LibraryRow {
     sourceUrl: row.sourceUrl,
     lyricUrl: row.lyricUrl,
     hasMv: row.mvUrl !== null,
+    sizeBytes: row.sizeBytes,
   };
 }
 
@@ -113,10 +117,16 @@ function toLikePattern(pattern: string): string {
 export function openStore(path: string): Store {
   const db = new Database(path);
   db.exec(SCHEMA);
+  // Migration for mirrors created before sizeBytes existed (ADR-0001 schema):
+  // a missing column would make insertSong fail on the next sync.
+  const songColumns = db.prepare(`PRAGMA table_info(songs)`).all() as { name: string }[];
+  if (!songColumns.some((column) => column.name === "sizeBytes")) {
+    db.exec(`ALTER TABLE songs ADD COLUMN sizeBytes INTEGER`);
+  }
 
   const insertSong = db.prepare(
-    `INSERT INTO songs (cid, name, albumCid, artists, sourceUrl, lyricUrl, mvUrl, mvCoverUrl)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO songs (cid, name, albumCid, artists, sourceUrl, lyricUrl, mvUrl, mvCoverUrl, sizeBytes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const insertAlbum = db.prepare(
     `INSERT INTO albums (cid, name, artists, coverUrl, coverDeUrl, intro, belong)
@@ -158,6 +168,7 @@ export function openStore(path: string): Store {
         song.lyricUrl,
         song.mvUrl,
         song.mvCoverUrl,
+        song.sizeBytes,
       );
       insertFts.run(
         song.name,
@@ -211,7 +222,7 @@ export function openStore(path: string): Store {
           `SELECT s.cid, s.name, s.artists, s.albumCid,
                   a.name AS albumName,
                   t.trackNumber,
-                  s.sourceUrl, s.lyricUrl, s.mvUrl,
+                  s.sourceUrl, s.lyricUrl, s.mvUrl, s.sizeBytes,
                   bm25(songs_fts) AS rank
            FROM songs_fts
            JOIN songs s ON s.cid = songs_fts.cid

@@ -1,3 +1,4 @@
+import { formatBytes } from "../../lib/format.js";
 import type { Store } from "../../types.js";
 import type { UI } from "../presentation/index.js";
 
@@ -9,10 +10,11 @@ export interface SearchArgs {
 
 /**
  * `search` command: query the local store and render hits.
- * Human mode → section + count on err, CID/TITLE/ARTIST table on out (the only
- * stdout writer; Album is deliberately not a column at this level). `--json` →
- * pure JSON on out, zero decoration. Empty result → warning naming the query.
- * Business semantics (store.search call, limit handling, exit code) unchanged.
+ * Human mode → section + count on err, CID/TITLE/ARTIST/SIZE table on out
+ * (the only stdout writer; Album is deliberately not a column at this level,
+ * sizes shown when sync recorded them, "—" otherwise). `--json` → pure JSON
+ * on out, zero decoration. Empty result → warning naming the query. Business
+ * semantics (store.search call, limit handling, exit code) unchanged.
  */
 export async function runSearch(args: SearchArgs, store: Store, ui: UI): Promise<void> {
   const hits = store.search(args.query, args.limit);
@@ -40,8 +42,14 @@ export async function runSearch(args: SearchArgs, store: Store, ui: UI): Promise
       { header: "CID", align: "left" },
       { header: "TITLE", align: "left" },
       { header: "ARTIST", align: "left" },
+      { header: "SIZE", align: "right" },
     ],
-    hits.map((hit) => [hit.cid, hit.name, hit.artists.join(", ")]),
+    hits.map((hit) => [
+      hit.cid,
+      hit.name,
+      hit.artists.join(", "),
+      hit.sizeBytes === null ? "—" : formatBytes(hit.sizeBytes),
+    ]),
     { target: "out" },
   );
 }

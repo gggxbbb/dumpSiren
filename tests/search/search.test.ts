@@ -21,6 +21,7 @@ const songTight: SongDetail = {
   lyricUrl: null,
   mvUrl: null,
   mvCoverUrl: null,
+  sizeBytes: null,
 };
 
 const songLoose: SongDetail = {
@@ -32,6 +33,7 @@ const songLoose: SongDetail = {
   lyricUrl: "https://cdn.example.com/20260809/s101.lrc",
   mvUrl: null,
   mvCoverUrl: null,
+  sizeBytes: null,
 };
 
 const songAlbumOnly: SongDetail = {
@@ -43,6 +45,7 @@ const songAlbumOnly: SongDetail = {
   lyricUrl: null,
   mvUrl: "https://cdn.example.com/20260809/s102.mp4",
   mvCoverUrl: "https://cdn.example.com/20260809/s102.jpg",
+  sizeBytes: null,
 };
 
 const album1: AlbumDetail = {

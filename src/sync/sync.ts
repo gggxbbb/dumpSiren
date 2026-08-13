@@ -6,6 +6,8 @@ const CONCURRENCY_LIMIT = 8;
 /**
  * Full-refresh sync (ADR-0002): fetch both lists, then every Song and Album
  * detail through an 8-wide pool, then atomically replace the store contents.
+ * Each Song's audio size is HEAD-probed on the CDN during the same pool pass
+ * (best-effort: probe failures store null).
  */
 export async function runSync(
   api: SirenApi,
@@ -18,7 +20,13 @@ export async function runSync(
   const songs = await pooled(
     songList,
     CONCURRENCY_LIMIT,
-    (summary) => api.getSong(summary.cid),
+    async (summary) => {
+      const detail = await api.getSong(summary.cid);
+      // Best-effort audio size (HEAD probe on the CDN): null keeps the mirror
+      // usable when the probe fails or the Song has no audio.
+      const sizeBytes = detail.sourceUrl ? await api.probeAudioSize(detail.sourceUrl) : null;
+      return { ...detail, sizeBytes };
+    },
     () => {
       fetchedSongs += 1;
       onProgress?.({ phase: "songs", fetched: fetchedSongs, total: songList.length });

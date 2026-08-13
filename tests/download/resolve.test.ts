@@ -15,7 +15,8 @@ const song1: SongDetail = {
   lyricUrl: null,
   mvUrl: null,
   mvCoverUrl: null,
-};
+  sizeBytes: null,
+  };
 
 const song2: SongDetail = {
   cid: "101",
@@ -26,7 +27,8 @@ const song2: SongDetail = {
   lyricUrl: null,
   mvUrl: null,
   mvCoverUrl: null,
-};
+  sizeBytes: null,
+  };
 
 const song3: SongDetail = {
   cid: "102",
@@ -37,7 +39,8 @@ const song3: SongDetail = {
   lyricUrl: null,
   mvUrl: null,
   mvCoverUrl: null,
-};
+  sizeBytes: null,
+  };
 
 const album1: AlbumDetail = {
   cid: "A1",

@@ -31,6 +31,7 @@ function fixtureSnapshot(): Snapshot {
         lyricUrl: "https://cdn.example.com/audio/song-1.lrc",
         mvUrl: null,
         mvCoverUrl: null,
+        sizeBytes: 98_765_432,
       },
       {
         cid: "song-2",
@@ -41,6 +42,7 @@ function fixtureSnapshot(): Snapshot {
         lyricUrl: null,
         mvUrl: null,
         mvCoverUrl: null,
+        sizeBytes: null,
       },
     ],
   };
@@ -102,6 +104,7 @@ function makeGatedApi(snapshot: Snapshot): MockApi {
         if (!album) throw new Error(`unknown album ${cid}`);
         return album;
       },
+      probeAudioSize: async () => 12_345_678,
     },
   };
 }

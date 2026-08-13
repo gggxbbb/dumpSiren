@@ -13,12 +13,18 @@ export interface SongSummary {
   artists: string[];
 }
 
-/** A Song with its detail fields — `sourceUrl` only exists at this level. */
+/** A Song with its detail fields — `sourceUrl` and `sizeBytes` only exist at this level. */
 export interface SongDetail extends SongSummary {
   sourceUrl: string | null;
   lyricUrl: string | null;
   mvUrl: string | null;
   mvCoverUrl: string | null;
+  /**
+   * Remote audio payload length in bytes, HEAD-probed during sync. null when
+   * the CDN didn't answer or the Song has no audio — size estimates built
+   * from it are best-effort.
+   */
+  sizeBytes: number | null;
 }
 
 /** An Album as returned by the list endpoint. */
@@ -52,6 +58,11 @@ export interface SirenApi {
   getSong(cid: string): Promise<SongDetail>;
   listAlbums(): Promise<AlbumSummary[]>;
   getAlbumDetail(cid: string): Promise<AlbumDetail>;
+  /**
+   * HEAD-probe a remote audio URL (SIREN CDN) for its payload length.
+   * Best-effort: null on any failure or absent Content-Length, never throws.
+   */
+  probeAudioSize(url: string): Promise<number | null>;
 }
 
 /** A complete mirror of SIREN state, written atomically by sync (ADR-0002). */
@@ -71,6 +82,8 @@ export interface LibraryRow {
   sourceUrl: string | null;
   lyricUrl: string | null;
   hasMv: boolean;
+  /** Remote audio payload length in bytes (HEAD-probed at sync); null when unknown. */
+  sizeBytes: number | null;
 }
 
 /** A ranked FTS hit — same shape as a library row plus its relevance score. */

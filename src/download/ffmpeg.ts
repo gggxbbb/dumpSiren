@@ -26,3 +26,20 @@ export function resolveFfmpeg(explicit?: string): string | undefined {
     return undefined;
   }
 }
+
+/**
+ * First line of `<binary> -version` (e.g. "ffmpeg version 6.1.1-3ubuntu2 …");
+ * null when the probe fails. Best-effort — never throws.
+ */
+export function ffmpegVersion(binary: string): string | null {
+  try {
+    const out = execFileSync(binary, ["-version"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return out.split(/\r?\n/, 1)[0]?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+

@@ -15,6 +15,7 @@ const singleSong: LibraryRow = {
   sourceUrl: "https://cdn.example.com/audio/s101.wav",
   lyricUrl: null,
   hasMv: false,
+  sizeBytes: null,
 };
 
 const FULL = "RIFF....WAVEfmt fake-payload-0123456789ABCDEF";

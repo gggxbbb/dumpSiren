@@ -21,6 +21,7 @@ const songTight: SongDetail = {
   lyricUrl: null,
   mvUrl: null,
   mvCoverUrl: null,
+  sizeBytes: 4_194_304, // "4.0 MB"
 };
 
 const songLoose: SongDetail = {
@@ -32,6 +33,7 @@ const songLoose: SongDetail = {
   lyricUrl: "https://cdn.example.com/20260809/s101.lrc",
   mvUrl: null,
   mvCoverUrl: null,
+  sizeBytes: null,
 };
 
 const songAlbumOnly: SongDetail = {
@@ -43,6 +45,7 @@ const songAlbumOnly: SongDetail = {
   lyricUrl: null,
   mvUrl: "https://cdn.example.com/20260809/s102.mp4",
   mvCoverUrl: "https://cdn.example.com/20260809/s102.jpg",
+  sizeBytes: null,
 };
 
 const album1: AlbumDetail = {
@@ -87,7 +90,7 @@ describe("runSearch", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("human mode: section + count on err, CID/TITLE/ARTIST table on out, zero ANSI on out", async () => {
+  it("human mode: section + count on err, CID/TITLE/ARTIST/SIZE table on out, zero ANSI on out", async () => {
     const ui = createUI({ out, err, caps: colorCaps });
     await runSearch({ query: "大决战", json: false, limit: 10 }, store, ui);
 
@@ -100,6 +103,10 @@ describe("runSearch", () => {
     expect(table).toContain("CID");
     expect(table).toContain("TITLE");
     expect(table).toContain("ARTIST");
+    expect(table).toContain("SIZE");
+    // recorded size renders, unknown size degrades to an em dash
+    expect(table).toContain("4.0 MB");
+    expect(table).toContain("—");
     // Hits render in store rank order, with joined artists and CJK intact.
     expect(table.indexOf("100")).toBeLessThan(table.indexOf("101"));
     expect(table).toContain("大决战终章");

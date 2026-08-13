@@ -102,6 +102,8 @@ export function createSirenApi(): SirenApi {
         lyricUrl: raw.lyricUrl ?? null,
         mvUrl: raw.mvUrl ?? null,
         mvCoverUrl: raw.mvCoverUrl ?? null,
+        // size probing is sync's job (HEAD on the CDN); a bare getSong carries no size
+        sizeBytes: null,
       };
     },
 
@@ -135,6 +137,24 @@ export function createSirenApi(): SirenApi {
         artists,
         songs,
       };
+    },
+
+    // The CDN answers HEAD with Content-Length (verified against the live
+    // res01.hycdn.cn host). A 10s timeout keeps a stalled probe from
+    // blocking a sync pool runner; every failure degrades to null.
+    async probeAudioSize(url: string): Promise<number | null> {
+      try {
+        const response = await fetch(url, {
+          method: "HEAD",
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!response.ok) return null;
+        const raw = response.headers.get("content-length");
+        const n = raw === null ? NaN : Number(raw);
+        return Number.isFinite(n) && n >= 0 ? n : null;
+      } catch {
+        return null;
+      }
     },
   };
 }

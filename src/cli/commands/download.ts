@@ -1,12 +1,14 @@
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import {
   coverUrlForStore,
   downloadSongs,
+  targetPath,
   type DownloadEvents,
 } from "../../download/downloader.js";
-import { resolveFfmpeg } from "../../download/ffmpeg.js";
+import { resolveFfmpeg, ffmpegVersion } from "../../download/ffmpeg.js";
 import { resolveTargets } from "../../download/resolve.js";
-import type { Store } from "../../types.js";
+import { formatBytes } from "../../lib/format.js";
+import type { LibraryRow, Store } from "../../types.js";
 import type { Progress, UI } from "../presentation/index.js";
 
 export interface DownloadArgs {
@@ -19,17 +21,18 @@ export interface DownloadArgs {
   scope?: "song" | "album";
 }
 
-/** Human-readable byte size for progress labels and the final summary. */
-function formatBytes(bytes: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"] as const;
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return unit === 0 ? `${bytes} B` : `${value.toFixed(1)} ${units[unit]}`;
+/**
+ * First on-disk target satisfying the wav/flac interchangeability rule
+ * (ADR-0004) — mirrors the downloader's skip checks. null when absent.
+ */
+function existingTarget(song: LibraryRow, dir: string): string | null {
+  const wav = targetPath(song, dir, "wav");
+  if (existsSync(wav)) return wav;
+  const flac = targetPath(song, dir, "flac");
+  return existsSync(flac) ? flac : null;
 }
+
+const songWord = (n: number): string => `song${n === 1 ? "" : "s"}`;
 
 /**
  * `download` command: resolve Targets, preview the plan, confirm, download
@@ -66,15 +69,92 @@ export async function runDownload(args: DownloadArgs, store: Store, ui: UI): Pro
       { header: "CID", align: "left" },
       { header: "TITLE", align: "left" },
       { header: "ARTIST", align: "left" },
+      { header: "SIZE", align: "right" },
     ],
-    plan.songs.map((song) => [song.cid, song.name, song.artists.join(", ")]),
+    plan.songs.map((song) => [
+      song.cid,
+      song.name,
+      song.artists.join(", "),
+      song.sizeBytes === null ? "—" : formatBytes(song.sizeBytes),
+    ]),
     { target: "err" },
   );
 
-  if (ffmpeg === undefined) {
-    ui.warning(
-      "ffmpeg not found — downloads will be stored as wav + sidecar metadata (no FLAC conversion)",
+  // apt-style size estimate from sync's HEAD probes: what will download vs
+  // what is already on disk. Unknown sizes degrade the estimate, never the
+  // plan; --force counts existing files as to-be-downloaded.
+  let existingBytes = 0;
+  let existingCount = 0;
+  let toDownloadBytes = 0;
+  let toDownloadCount = 0;
+  let unknownSizeCount = 0;
+  for (const song of plan.songs) {
+    if (args.force) {
+      toDownloadCount += 1;
+      if (song.sizeBytes !== null) {
+        toDownloadBytes += song.sizeBytes;
+      } else {
+        const present = existingTarget(song, args.dir);
+        if (present !== null) {
+          try {
+            toDownloadBytes += statSync(present).size;
+          } catch {
+            unknownSizeCount += 1;
+          }
+        } else {
+          unknownSizeCount += 1;
+        }
+      }
+      continue;
+    }
+    const present = existingTarget(song, args.dir);
+    if (present !== null) {
+      existingCount += 1;
+      try {
+        existingBytes += statSync(present).size;
+      } catch {
+        existingBytes += song.sizeBytes ?? 0;
+      }
+    } else {
+      toDownloadCount += 1;
+      if (song.sizeBytes !== null) toDownloadBytes += song.sizeBytes;
+      else unknownSizeCount += 1;
+    }
+  }
+  if (toDownloadCount > 0) {
+    if (toDownloadBytes > 0) {
+      ui.muted(
+        `Need to download ${formatBytes(toDownloadBytes)} (${toDownloadCount} ${songWord(toDownloadCount)})`,
+      );
+    } else {
+      ui.muted(
+        `Need to download ${toDownloadCount} ${songWord(toDownloadCount)} (size unknown — run sync to record sizes)`,
+      );
+    }
+  } else if (existingCount > 0) {
+    ui.muted(`Nothing to download — all ${existingCount} ${songWord(existingCount)} already on disk`);
+  }
+  if (existingCount > 0) {
+    ui.muted(
+      `Already on disk: ${formatBytes(existingBytes)} (${existingCount} ${songWord(existingCount)}, skipped)`,
     );
+  }
+  if (unknownSizeCount > 0 && toDownloadBytes > 0) {
+    ui.muted(`Sizes unknown for ${unknownSizeCount} ${songWord(unknownSizeCount)} — not included in the estimate`);
+  }
+
+  // FFmpeg availability, binary, and version (both branches) plus the
+  // format/size accounting hint (ADR-0004). The version probe is best-effort:
+  // a resolvable binary that fails -version still reports its path.
+  if (ffmpeg === undefined) {
+    ui.info("FFmpeg: not found");
+    ui.warning(
+      "Downloads will be stored as wav + sidecar metadata (no FLAC conversion) — the extra .json/.lrc sidecars mean the actual disk usage will be larger than the wav alone",
+    );
+  } else {
+    const version = ffmpegVersion(ffmpeg);
+    ui.info(`FFmpeg: ${ffmpeg}${version === null ? " (version unknown)" : ` (${version})`}`);
+    ui.info("Downloads will be converted to FLAC — the on-disk size will differ from the source wav");
   }
 
   if (!args.yes) {
@@ -91,23 +171,39 @@ export async function runDownload(args: DownloadArgs, store: Store, ui: UI): Pro
   }
 
   // One progress line per Song (serial downloads, ADR-0005): open on
-  // onSongStart, byte updates on onProgress, close on onSongDone.
+  // onSongStart, byte updates on onProgress, close on onSongDone. The bar is
+  // the whole-run estimate: finished songs' real sizes + this song's landed
+  // bytes against the recorded total (toDownloadBytes). Resume prefixes count
+  // — they are bytes already on disk. No recorded sizes → landed bytes only,
+  // never a fake percentage.
   let active: Progress | undefined;
   let activeLabel = "";
+  let completedBytes = 0;
   const events: DownloadEvents = {
     onSongStart(song, index, total) {
       activeLabel = `Downloading · ${index + 1} / ${total} · ${song.name}`;
       active = ui.progress(activeLabel);
     },
-    onProgress(_song, received, totalBytes) {
-      if (totalBytes !== null && totalBytes > 0) {
-        active?.update(received / totalBytes);
+    onProgress(_song, received) {
+      const landed = completedBytes + received;
+      if (toDownloadBytes > 0) {
+        const fraction = Math.min(1, landed / toDownloadBytes);
+        active?.update(
+          fraction,
+          `${activeLabel} · ${formatBytes(landed)} / ${formatBytes(toDownloadBytes)}`,
+        );
       } else {
-        // Unknown total: report landed bytes, never a fake percentage.
-        active?.update(0, `${activeLabel} · ${formatBytes(received)}`);
+        active?.update(0, `${activeLabel} · ${formatBytes(landed)}`);
       }
     },
     onSongDone(result) {
+      if (result.status === "downloaded") {
+        try {
+          completedBytes += statSync(result.path).size;
+        } catch {
+          // file vanished mid-run; keep the estimate-based accounting
+        }
+      }
       if (result.status === "failed") {
         active?.fail(`${result.cid}: ${result.error ?? "unknown error"}`);
       } else if (result.status === "skipped") {
