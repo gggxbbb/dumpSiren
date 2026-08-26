@@ -14,7 +14,9 @@ import { runStatus } from "./cli/commands/status.js";
 import { runVerify } from "./cli/commands/verify.js";
 import { runDump } from "./cli/commands/dump.js";
 import { runServe } from "./cli/commands/serve.js";
+import { runMcp } from "./cli/commands/mcp.js";
 import { runConfig } from "./cli/commands/config.js";
+import { VERSION } from "./version.js";
 
 const program = new Command();
 
@@ -23,7 +25,7 @@ program
   .description(
     "Mirror Monster Siren music metadata locally, search it, and download audio on demand",
   )
-  .version("0.4.0")
+  .version(VERSION)
   .option("--db <path>", "override the database location");
 
 // One ui facade for the whole process: result data → stdout, decoration →
@@ -214,6 +216,14 @@ program
       );
     },
   );
+
+// No alias: machine-launched by MCP clients, never hand-typed.
+program
+  .command("mcp")
+  .description("start the MCP server over stdio (for MCP clients / chat agents)")
+  .action(async () => {
+    await runMcp({ dbPath: dbPath(), config });
+  });
 
 program
   .command("config")

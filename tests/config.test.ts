@@ -68,6 +68,20 @@ describe("config storage", () => {
     expect(Object.keys(JSON.parse(readFileSync(configPath(), "utf8")) as object)).toEqual(["ffmpeg"]);
   });
 
+  it("set/unset preserves untouched stored values verbatim (no absolutization leak)", () => {
+    // Regression: merging against loadConfig() would bake the current $HOME
+    // into untouched relative or ~/ values in the file.
+    writeFileSync(configPath(), JSON.stringify({ dir: "music", db: "~/mirror.db" }), "utf8");
+    writeConfig({ ffmpeg: "/opt/ffmpeg" });
+    expect(JSON.parse(readFileSync(configPath(), "utf8"))).toEqual({
+      dir: "music",
+      db: "~/mirror.db",
+      ffmpeg: "/opt/ffmpeg",
+    });
+    unsetConfig("ffmpeg");
+    expect(JSON.parse(readFileSync(configPath(), "utf8"))).toEqual({ dir: "music", db: "~/mirror.db" });
+  });
+
   it("isConfigKey accepts only db | dir | ffmpeg", () => {
     expect(isConfigKey("db")).toBe(true);
     expect(isConfigKey("dir")).toBe(true);

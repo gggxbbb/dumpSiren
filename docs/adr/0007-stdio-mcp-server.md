@@ -1,0 +1,13 @@
+# 0007. stdio MCP server with home-anchored paths
+
+dumpSiren gains an MCP (Model Context Protocol) server as a `dumpsiren mcp` subcommand, exposing the mirror to MCP clients (chat agents) as fine-grained semantic tools over stdio. It is implemented with the official `@modelcontextprotocol/sdk`, composed over the same `Store` interface as the web console, without touching the CLI presentation layer.
+
+Key decisions:
+
+- **stdio-only transport.** The server's value is letting a *local* agent query, sync, and download, then relay absolute file paths to the user. A remote transport can never hand over files it can't reach, so HTTP MCP is explicitly out of scope; remote browsing is already served by ADR-0003's web console.
+- **Blocking tool calls with progress notifications.** `sync` and `download` block until done, reporting progress via MCP progress notifications (backed by the existing `runSync` `onProgress` and `DownloadEvents` hooks). The rejected alternative — an immediate-return job id plus a polling tool, mirroring the web console's SSE job — adds a state machine and a second call pattern for a single-client stdio transport where "wait for the result" is the default agent mental model. If real clients impose tool timeouts, revisit.
+- **Home-anchored directory resolution.** MCP clients launch stdio servers with an unpredictable working directory, so cwd-relative paths are unusable here. The effective library directory resolves as: tool `dir` argument (absolute or `~/` only, relative rejected with an explanatory error) > config `dir` > built-in default `~/siren-library` (the CLI's `./siren-library` default re-anchored to home). Config `db`/`dir` values are `~/`-expanded and absolutized against the home directory at load time, one convention shared by CLI and MCP. All paths returned to agents are absolute. Rejected: `process.chdir(homedir())` (global mutable state, and relative config values would resolve differently than under the CLI) and anchoring to the database's directory (hides the music library inside a dotdir).
+- **Missing database is an explicit error, not an implicit sync.** Read tools return `isError` with a "call sync first" message when the mirror doesn't exist yet; the agent decides to sync. The server never blocks startup on a multi-minute sync, which would risk client handshake timeouts.
+- **Tool output is dual-published**: `structuredContent` with an output schema for capable clients, plus a short human-readable text block as fallback.
+
+Tool vocabulary reuses the CONTEXT.md glossary — `download` takes Targets (CID / glob / fuzzy name), songs and albums are addressed by CID.
